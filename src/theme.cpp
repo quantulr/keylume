@@ -116,8 +116,26 @@ Theme buildTheme(const Config &config) {
         dark = systemPrefersDark();
     }
     theme.dark = dark;
+    theme.macosStyle = config.style != "simple";
 
-    if (dark) {
+    if (theme.macosStyle) {
+        // macOS 风格：纯色不透明背景、统一圆角与 1px 描边。
+        if (dark) {
+            theme.bg = Rgba{0.110, 0.110, 0.118, 1.0};
+            theme.fg = Rgba{0.961, 0.961, 0.969, 1.0};
+            theme.sub = Rgba{0.596, 0.596, 0.616, 1.0};
+            theme.accent = Rgba{0.039, 0.518, 1.000, 1.0};
+            theme.highlight = theme.accent;
+            theme.border = Rgba{0.235, 0.235, 0.255, 1.0};
+        } else {
+            theme.bg = Rgba{0.961, 0.961, 0.969, 1.0};
+            theme.fg = Rgba{0.114, 0.114, 0.122, 1.0};
+            theme.sub = Rgba{0.431, 0.431, 0.451, 1.0};
+            theme.accent = Rgba{0.039, 0.518, 1.000, 1.0};
+            theme.highlight = theme.accent;
+            theme.border = Rgba{0.865, 0.865, 0.871, 1.0};
+        }
+    } else if (dark) {
         theme.bg = Rgba{0.090, 0.098, 0.128, config.opacity};
         theme.fg = Rgba{0.906, 0.918, 0.949, 1.0};
         theme.sub = Rgba{0.541, 0.573, 0.663, 1.0};

@@ -8,8 +8,8 @@
   - `InputPanel`：预编辑、候选、aux、overlay message；
   - `StatusArea`：当前输入法标签与激活状态。
 - 候选窗：`zwp_input_popup_surface_v2`（niri 负责定位）。
-- 状态胶囊：`zwlr_layer_shell_v1`，固定锚点。
-- Cairo + Pango + shm 渲染；鼠标点击选词、滚轮翻页、点击胶囊切换输入法。
+- 状态指示器：`zwlr_layer_shell_v1`，固定锚点。
+- Cairo + Pango + shm 渲染；鼠标点击选词、滚轮翻页、点击状态指示器切换输入法。
 - 深/浅色主题，`auto` 读取 portal `color-scheme`。
 
 ### 非目标（M2/M3）
@@ -58,8 +58,11 @@
      compositor 处理。
 4. 输入上下文变化（指针或 fabric）时销毁并重建 popup surface；隐藏时先销毁
    `zwp_input_popup_surface_v2` 再销毁 `wl_surface`（协议要求）。
+5. 布局在创建 popup surface 之前完成。`Style=macos` 只渲染候选栏与 overlay；
+   仅含 preedit/aux 的输入面板直接隐藏，预编辑交给 compositor 的
+   `text-input` 内联渲染。
 
-### 2.3 状态胶囊
+### 2.3 状态指示器
 
 - 同一 `wl_display` 上创建 layer surface：
   - layer：`overlay`；
@@ -80,14 +83,21 @@
 - Pango 负责字体与中文回退。默认字体 `Noto Sans CJK SC 10`。
 - Buffer 池：每个 surface 最多 4 个 shm buffer，`wl_buffer.release` 事件
   标记空闲；全部忙时跳帧。
-- 候选布局目前为单行水平排列，超宽时按 `900px` 逻辑宽度裁剪。
-- 圆角背景 + 1px 边框；选中项圆角高亮。
+- `Style=macos`（默认）：单行圆角矩形候选栏。选中项为强调色圆角矩形 + 白字，
+  未选中候选的数字用 0.76 倍字号和次级色；候选注释、aux 不参与布局。
+  `hasNext` 时右侧绘制分隔线与 chevron，命中区域单独上报给指针处理器。
+  候选栏与选中项共用同一个圆角半径。
+- `Style=simple`：原有矩形面板，保留 preedit、aux、注释与单行候选。
+- 两种样式都按 `900px` 逻辑宽度裁剪。
+- 背景、选中高亮与边框由同一套 cairo 绘制；macOS 样式使用纯色不透明背景与
+  1px 描边，不使用渐变，也不做背景模糊；`Opacity` 仅作用于 `simple`。
 
 ### 2.5 输入与交互
 
 - 候选窗是普通 `wl_surface`，接收 `wl_pointer` enter/motion/button/axis。
 - 左键命中候选矩形 → 遍历 `CandidateList`（跳过 placeholder）→
   `CandidateWord::select(ic)`。
+- macOS 样式右端 chevron 命中 → `PageableCandidateList::next()`。
 - 滚轮：累计 `wl_fixed` 值，±10 触发一次 `PageableCandidateList::next/prev`。
 - 键盘导航仍由应用 → fcitx5 处理，面板不抓键盘。
 
@@ -97,7 +107,10 @@
   `org.freedesktop.portal.Settings.Read("org.freedesktop.appearance",
   "color-scheme")`；0/1 视为深色，2 为浅色；失败回退深色。
 - MVP 只在启动/`reloadConfig` 时读取，**不监听**变化。
-- `AccentColor` 可覆盖强调色；`Opacity` 控制背景 alpha。
+- `AccentColor` 可覆盖强调色；`Opacity` 控制 `simple` 样式的背景 alpha，
+  `macos` 样式固定不透明。
+- `Style=macos / simple` 在 `buildTheme()` 中切换调色板与渲染分支；macOS
+  深色使用 `#1C1C1E` 基底与 `#0A84FF` 强调色，浅色使用 `#F5F5F7` 基底。
 
 ### 2.7 系统托盘
 
@@ -142,7 +155,7 @@ wayland 生成代码头文件），以便：
 - pointer 事件是否可达 popup surface；
 - 面板尺寸变化时的重定位行为。
 
-若 pointer 不可达，退路是只保留键盘选词，并把胶囊作为唯一的鼠标交互面。
+若 pointer 不可达，退路是只保留键盘选词，并把状态指示器作为唯一的鼠标交互面。
 
 ### 3.3 XWayland / XIM
 
@@ -166,7 +179,7 @@ addon 跑在 fcitx5 进程内，任何崩溃会带走整个输入法。代码中
  → Cairo 绘制到 shm buffer → wl_surface_commit
 ```
 
-状态胶囊：
+状态指示器：
 
 ```
 focus / IM 切换
@@ -197,7 +210,7 @@ focus / IM 切换
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | M0 | 接口调研、编译通过、addon 可被 dlopen | 完成 |
-| M1 | 候选窗 + 状态胶囊 + 系统托盘 + 点击/滚轮 + auto 主题 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
+| M1 | 候选窗 + 状态指示器 + 系统托盘 + 点击/滚轮 + auto 主题 + macOS 圆角样式 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
 | M2 | 分数缩放、多输出、垂直候选、aux 排版、实时主题、X11 后端 | 计划 |
 | M3 | 设置界面、Noctalia/Quickshell 集成、AUR 打包 | 计划 |
 

@@ -48,6 +48,21 @@ constexpr int kPanelPad = 10;
 constexpr int kRowGap = 6;
 constexpr int kCandidateGap = 16;
 
+// macOS 圆角矩形候选栏。
+constexpr int kMacBarPad = 6;
+constexpr int kMacItemPad = 8;
+constexpr int kMacItemGap = 6;
+constexpr int kMacLabelGap = 5;
+constexpr int kMacBarMinHeight = 36;
+constexpr int kMacBarExtraHeight = 14;
+constexpr int kMacPillInset = 6;
+constexpr int kMacRowGap = 6;
+constexpr int kMacOverlayPadX = 12;
+constexpr int kMacOverlayPadY = 8;
+constexpr int kMacChevronGap = 8;
+constexpr int kMacChevronWidth = 22;
+constexpr double kMacLabelScale = 0.76;
+
 struct TextSize {
     int w = 0;
     int h = 0;
@@ -76,13 +91,22 @@ PangoFontDescription *makeFont(const std::string &name) {
     return desc;
 }
 
-TextSize measureText(cairo_t *cr, const std::string &font,
+PangoFontDescription *makeScaledFont(const std::string &name, double factor) {
+    auto *desc = makeFont(name);
+    const int size = pango_font_description_get_size(desc);
+    if (size > 0) {
+        pango_font_description_set_size(
+            desc, std::max(1, static_cast<int>(std::lround(size * factor))));
+    }
+    return desc;
+}
+
+TextSize measureText(cairo_t *cr, PangoFontDescription *desc,
                      const std::string &text) {
     if (text.empty()) {
         return {};
     }
     PangoLayout *layout = pango_cairo_create_layout(cr);
-    PangoFontDescription *desc = makeFont(font);
     pango_layout_set_font_description(layout, desc);
     pango_layout_set_text(layout, text.c_str(), -1);
     pango_layout_set_single_paragraph_mode(layout, true);
@@ -90,19 +114,25 @@ TextSize measureText(cairo_t *cr, const std::string &font,
     PangoRectangle logical{};
     pango_layout_get_pixel_extents(layout, &ink, &logical);
     TextSize size{logical.width, logical.height};
-    pango_font_description_free(desc);
     g_object_unref(layout);
     return size;
 }
 
-void drawText(cairo_t *cr, const std::string &font, const std::string &text,
-              double x, double y, const Rgba &color, int maxWidth = -1,
-              bool ellipsize = false) {
+TextSize measureText(cairo_t *cr, const std::string &font,
+                     const std::string &text) {
+    auto *desc = makeFont(font);
+    auto size = measureText(cr, desc, text);
+    pango_font_description_free(desc);
+    return size;
+}
+
+void drawText(cairo_t *cr, PangoFontDescription *desc,
+              const std::string &text, double x, double y, const Rgba &color,
+              int maxWidth = -1, bool ellipsize = false) {
     if (text.empty()) {
         return;
     }
     PangoLayout *layout = pango_cairo_create_layout(cr);
-    PangoFontDescription *desc = makeFont(font);
     pango_layout_set_font_description(layout, desc);
     pango_layout_set_text(layout, text.c_str(), -1);
     pango_layout_set_single_paragraph_mode(layout, true);
@@ -114,8 +144,15 @@ void drawText(cairo_t *cr, const std::string &font, const std::string &text,
     cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
     cairo_move_to(cr, x, y);
     pango_cairo_show_layout(cr, layout);
-    pango_font_description_free(desc);
     g_object_unref(layout);
+}
+
+void drawText(cairo_t *cr, const std::string &font, const std::string &text,
+              double x, double y, const Rgba &color, int maxWidth = -1,
+              bool ellipsize = false) {
+    auto *desc = makeFont(font);
+    drawText(cr, desc, text, x, y, color, maxWidth, ellipsize);
+    pango_font_description_free(desc);
 }
 
 struct PanelLayout {
@@ -132,10 +169,95 @@ struct PanelLayout {
     int preeditX = 0;
     std::vector<int> candX;
     std::vector<RectI> candRects;
+    // macOS 样式专用：候选栏宽度与右侧翻页箭头。
+    int candBarWidth = 0;
+    int overlayWidth = 0;
+    RectI nextRect;
+    bool hasNextRect = false;
 };
+
+PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
+                                  const Theme &theme) {
+    PanelLayout layout;
+    PangoFontDescription *labelDesc =
+        makeScaledFont(theme.font, kMacLabelScale);
+    int contentWidth = 0;
+    int y = 0;
+
+    if (!view.overlay.empty()) {
+        auto overlay = measureText(cr, theme.font, view.overlay);
+        layout.overlayY = 0;
+        layout.overlayH =
+            std::max(kMacBarMinHeight, overlay.h + kMacOverlayPadY * 2);
+        layout.overlayWidth =
+            std::min(kMaxPanelWidth, overlay.w + kMacOverlayPadX * 2);
+        contentWidth = std::max(contentWidth, layout.overlayWidth);
+        y = layout.overlayH + kMacRowGap;
+    }
+
+    if (!view.candidates.empty()) {
+        int textHeight = 0;
+        int x = kMacBarPad;
+        for (const auto &candidate : view.candidates) {
+            auto label = measureText(cr, labelDesc, candidate.label);
+            auto text = measureText(cr, theme.font, candidate.text);
+            int itemWidth = label.w +
+                            (candidate.label.empty() ? 0 : kMacLabelGap) +
+                            text.w;
+            textHeight = std::max(textHeight, std::max(label.h, text.h));
+            layout.candX.push_back(x + kMacItemPad);
+            layout.candRects.push_back(
+                RectI{x, 0, itemWidth + kMacItemPad * 2, 0});
+            x += itemWidth + kMacItemPad * 2 + kMacItemGap;
+        }
+
+        int barHeight =
+            std::max(kMacBarMinHeight, textHeight + kMacBarExtraHeight);
+        int contentEnd = x - kMacItemGap;
+        int barWidth = contentEnd + kMacBarPad;
+
+        for (auto &rect : layout.candRects) {
+            rect.y = y + kMacPillInset;
+            rect.h = barHeight - kMacPillInset * 2;
+        }
+
+        layout.candY = y;
+        layout.candH = barHeight;
+
+        if (view.hasNext) {
+            int dividerX = contentEnd + kMacChevronGap;
+            int chevronCenterX = dividerX + kMacChevronWidth / 2;
+            layout.nextRect =
+                RectI{dividerX, y + 4, kMacChevronWidth, barHeight - 8};
+            layout.hasNextRect = true;
+            barWidth = chevronCenterX + kMacChevronWidth / 2 + kMacBarPad;
+        }
+
+        layout.candBarWidth = barWidth;
+        contentWidth = std::max(contentWidth, barWidth);
+    }
+
+    layout.width = std::min(kMaxPanelWidth, contentWidth);
+    if (layout.candY >= 0) {
+        layout.height = layout.candY + layout.candH;
+        layout.candBarWidth = std::min(layout.candBarWidth, layout.width);
+    } else if (layout.overlayY >= 0) {
+        layout.height = layout.overlayY + layout.overlayH;
+    }
+    if (layout.hasNextRect &&
+        layout.nextRect.x + layout.nextRect.w > layout.width) {
+        layout.hasNextRect = false;
+    }
+
+    pango_font_description_free(labelDesc);
+    return layout;
+}
 
 PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
                                const Theme &theme) {
+    if (theme.macosStyle) {
+        return computeMacPanelLayout(cr, view, theme);
+    }
     PanelLayout layout;
     int y = kPanelPad;
     int contentWidth = 0;
@@ -214,8 +336,110 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
     return layout;
 }
 
+void drawRoundedPanel(cairo_t *cr, double x, double y, double w, double h,
+                      double radius, const Theme &theme) {
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    roundedRect(cr, x, y, w, h, radius);
+    setColor(cr, theme.bg);
+    cairo_fill_preserve(cr);
+    setColor(cr, theme.border);
+    cairo_set_line_width(cr, 1.0);
+    cairo_stroke(cr);
+}
+
+void paintMacPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
+                   const PanelLayout &layout) {
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_rgba(cr, 0, 0, 0, 0);
+    cairo_paint(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+
+    if (layout.overlayY >= 0) {
+        drawRoundedPanel(
+            cr, 0.5, layout.overlayY + 0.5, layout.overlayWidth - 1.0,
+            layout.overlayH - 1.0,
+            std::min<double>(theme.cornerRadius, layout.overlayH / 2.0),
+            theme);
+        auto size = measureText(cr, theme.font, view.overlay);
+        drawText(cr, theme.font, view.overlay, kMacOverlayPadX,
+                 layout.overlayY + (layout.overlayH - size.h) / 2.0, theme.fg,
+                 layout.overlayWidth - kMacOverlayPadX * 2, true);
+    }
+
+    if (layout.candY < 0) {
+        return;
+    }
+
+    const double panelRadius = std::min<double>(
+        theme.cornerRadius, (layout.candH - kMacPillInset * 2) / 2.0);
+    drawRoundedPanel(cr, 0.5, layout.candY + 0.5,
+                     layout.candBarWidth - 1.0, layout.candH - 1.0,
+                     panelRadius, theme);
+
+    PangoFontDescription *labelDesc =
+        makeScaledFont(theme.font, kMacLabelScale);
+    for (size_t i = 0;
+         i < view.candidates.size() && i < layout.candRects.size(); ++i) {
+        const auto &candidate = view.candidates[i];
+        const auto &rect = layout.candRects[i];
+        if (candidate.selected) {
+            roundedRect(cr, rect.x, rect.y, rect.w, rect.h, panelRadius);
+            setColor(cr, theme.accent);
+            cairo_fill(cr);
+        }
+
+        auto label = measureText(cr, labelDesc, candidate.label);
+        auto text = measureText(cr, theme.font, candidate.text);
+        int x = layout.candX[i];
+        Rgba labelColor =
+            candidate.selected ? Rgba{1.0, 1.0, 1.0, 0.86} : theme.sub;
+        Rgba textColor =
+            candidate.selected ? Rgba{1.0, 1.0, 1.0, 1.0} : theme.fg;
+        if (!candidate.label.empty()) {
+            drawText(cr, labelDesc, candidate.label, x,
+                     rect.y + (rect.h - label.h) / 2.0, labelColor);
+            x += label.w + kMacLabelGap;
+        }
+        drawText(cr, theme.font, candidate.text, x,
+                 rect.y + (rect.h - text.h) / 2.0, textColor);
+    }
+    pango_font_description_free(labelDesc);
+
+    if (layout.hasNextRect) {
+        const auto &r = layout.nextRect;
+        Rgba divider = theme.fg;
+        divider.a *= theme.dark ? 0.16 : 0.12;
+        setColor(cr, divider);
+        cairo_set_line_width(cr, 1.0);
+        cairo_move_to(cr, r.x + 0.5, layout.candY + 10.5);
+        cairo_line_to(cr, r.x + 0.5, layout.candY + layout.candH - 10.5);
+        cairo_stroke(cr);
+
+        const double cx = r.x + kMacChevronWidth / 2.0;
+        const double cy = r.y + r.h / 2.0;
+        Rgba chevron = theme.fg;
+        chevron.a = theme.dark ? 0.72 : 0.62;
+        setColor(cr, chevron);
+        cairo_set_line_width(cr, 1.6);
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+        cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+        cairo_move_to(cr, cx - 3.5, cy - 2.0);
+        cairo_line_to(cr, cx, cy + 1.5);
+        cairo_line_to(cr, cx + 3.5, cy - 2.0);
+        cairo_stroke(cr);
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
+        cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
+    }
+}
+
 void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
                 const PanelLayout &layout) {
+    if (theme.macosStyle) {
+        paintMacPanel(cr, view, theme, layout);
+        return;
+    }
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
     cairo_paint(cr);
@@ -299,14 +523,20 @@ void paintStatus(cairo_t *cr, const std::string &text, bool active,
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    roundedRect(cr, 0.5, 0.5, width - 1.0, height - 1.0, height / 2.0);
-    Rgba bg = theme.bg;
-    bg.a = std::min(1.0, bg.a + 0.04);
-    setColor(cr, bg);
-    cairo_fill_preserve(cr);
-    setColor(cr, theme.border);
-    cairo_set_line_width(cr, 1.0);
-    cairo_stroke(cr);
+    if (theme.macosStyle) {
+        drawRoundedPanel(cr, 0.5, 0.5, width - 1.0, height - 1.0,
+                         std::min<double>(theme.cornerRadius, height / 2.0),
+                         theme);
+    } else {
+        roundedRect(cr, 0.5, 0.5, width - 1.0, height - 1.0, height / 2.0);
+        Rgba bg = theme.bg;
+        bg.a = std::min(1.0, bg.a + 0.04);
+        setColor(cr, bg);
+        cairo_fill_preserve(cr);
+        setColor(cr, theme.border);
+        cairo_set_line_width(cr, 1.0);
+        cairo_stroke(cr);
+    }
 
     Rgba dot = active ? theme.accent : theme.sub;
     if (!active) {
@@ -377,6 +607,8 @@ struct WaylandBackend::Impl {
     std::vector<std::unique_ptr<ShmBuffer>> panelBuffers;
     std::vector<std::unique_ptr<ShmBuffer>> statusBuffers;
     std::vector<RectI> candidateRects;
+    RectI nextPageRect;
+    bool hasNextPageRect = false;
 
     std::string statusText = "EN";
     bool statusActive = false;
@@ -409,6 +641,7 @@ void destroyPanelSurface(WaylandBackend::Impl *impl) {
     impl->panelICKey = nullptr;
     impl->panelCommitted = false;
     impl->candidateRects.clear();
+    impl->hasNextPageRect = false;
 }
 
 void destroyStatusSurface(WaylandBackend::Impl *impl) {
@@ -718,6 +951,15 @@ void registryGlobal(void *data, wl_registry *registry, uint32_t name,
                                 return;
                             }
                             if (impl->pointerOnPanel && button == BTN_LEFT) {
+                                if (impl->hasNextPageRect &&
+                                    impl->nextPageRect.contains(
+                                        impl->pointerX, impl->pointerY)) {
+                                    if (impl->callbacks.wheel) {
+                                        impl->callbacks.wheel(true);
+                                    }
+                                    flushDisplay(impl);
+                                    return;
+                                }
                                 for (size_t i = 0;
                                      i < impl->candidateRects.size(); ++i) {
                                     if (impl->candidateRects[i].contains(
@@ -892,6 +1134,19 @@ void WaylandBackend::showPanel(const PanelView &view, double scaleFactor,
         return;
     }
 
+    // 先测量布局：macOS 样式只显示 overlay/候选，preedit 交给 compositor
+    // 内联渲染。没有可画的内容时直接销毁弹窗 surface。
+    cairo_surface_t *measureSurface =
+        cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
+    cairo_t *measureCr = cairo_create(measureSurface);
+    PanelLayout layout = computePanelLayout(measureCr, view, d_->theme);
+    cairo_destroy(measureCr);
+    cairo_surface_destroy(measureSurface);
+    if (layout.width <= 0 || layout.height <= 0) {
+        hidePanel();
+        return;
+    }
+
     if (!d_->panelSurface || d_->panelIM != im || d_->panelICKey != icKey) {
         destroyPanelSurface(d_.get());
         d_->panelSurface = wl_compositor_create_surface(d_->compositor);
@@ -919,16 +1174,6 @@ void WaylandBackend::showPanel(const PanelView &view, double scaleFactor,
         d_->panelIM = im;
         d_->panelICKey = icKey;
         FCITX_INFO() << "keylume: input popup surface created";
-    }
-
-    cairo_surface_t *measureSurface =
-        cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
-    cairo_t *measureCr = cairo_create(measureSurface);
-    PanelLayout layout = computePanelLayout(measureCr, view, d_->theme);
-    cairo_destroy(measureCr);
-    cairo_surface_destroy(measureSurface);
-    if (layout.width <= 0 || layout.height <= 0) {
-        return;
     }
 
     int scale = static_cast<int>(std::lround(scaleFactor));
@@ -962,6 +1207,8 @@ void WaylandBackend::showPanel(const PanelView &view, double scaleFactor,
                      << " candidates=" << view.candidates.size();
     }
     d_->candidateRects = layout.candRects;
+    d_->nextPageRect = layout.nextRect;
+    d_->hasNextPageRect = layout.hasNextRect;
     flushDisplay(d_.get());
 }
 

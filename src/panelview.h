@@ -54,6 +54,8 @@ struct Rgba {
 
 struct Theme {
     bool dark = true;
+    // macOS 圆角矩形候选栏；false 时使用原有矩形面板样式。
+    bool macosStyle = true;
     Rgba bg;
     Rgba fg;
     Rgba sub;

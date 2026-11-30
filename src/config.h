@@ -12,13 +12,15 @@
 namespace keylume {
 
 struct Config {
+    // macos（圆角矩形候选栏） / simple（原有矩形面板）
+    std::string style = "macos";
     // auto / light / dark
     std::string theme = "auto";
     std::string font = "Noto Sans CJK SC 10";
     std::string statusFont = "Noto Sans CJK SC Bold 9";
     std::string accentColor;
     double opacity = 0.94;
-    int cornerRadius = 12;
+    int cornerRadius = 8;
     int statusWidth = 64;
     int statusHeight = 28;
     int statusMargin = 12;

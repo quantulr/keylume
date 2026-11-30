@@ -1,20 +1,20 @@
 # keylume
 
-一个 **Wayland 原生**的 fcitx5 输入法面板：候选词窗口 + 常驻输入法状态胶囊。
+一个 **Wayland 原生**的 fcitx5 输入法面板：候选词窗口 + 常驻输入法状态指示器。
 
 keylume 是 fcitx5 的 **UI addon**（进程内共享库），直接复用 fcitx5 持有的
 Wayland 连接：
 
 - **候选窗**：通过 `zwp_input_popup_surface_v2` 显示，由 niri 等 compositor
   负责跟随光标定位与屏幕边界翻转。
-- **状态胶囊**：通过 `zwlr_layer_shell_v1` 常驻屏幕角落，显示当前输入法标签，
+- **状态指示器**：通过 `zwlr_layer_shell_v1` 常驻屏幕角落，显示当前输入法标签，
   点击循环切换输入法。
 - **系统托盘**：复用 fcitx5 的 `notificationitem` addon，由 keylume 在 `resume()`
   时启用，显示当前输入法图标、菜单与滚轮切换。
 - **渲染**：Cairo + Pango + `wl_shm`，不引入 Qt/GTK 运行时。
 
 > 当前是 **MVP 骨架**：已在 niri 26.04 + fcitx5 5.1.24 上验证 addon 加载、UI
-> 切换、状态胶囊、候选 popup surface 创建与 shm 提交；候选行绘制由同一套代码
+> 切换、状态指示器、候选 popup surface 创建与 shm 提交；候选行绘制由同一套代码
 > 的离线渲染测试覆盖。真实输入时的候选窗观感仍需手动输入确认，见文末
 > 「验证状态」与「已知限制」。
 
@@ -111,7 +111,8 @@ busctl --user call org.fcitx.Fcitx5 /controller \
 - 进程在测试期间保持存活，SIGTERM 后正常卸载 addon。
 - 测试结束后恢复 `classicui`，输入法恢复为 `qingjian`。
 - 候选行布局、选中高亮、标签/注音颜色由同一套 `computePanelLayout` /
-  `paintPanel` 代码离线渲染为 PNG 检查（不是屏幕截图）。
+  `paintPanel` 代码离线渲染为 PNG 检查（不是屏幕截图）；macOS 样式的深色、
+  浅色、overlay + 候选栏组合均已离线检查。
 
 未做的验证：没有模拟键盘输入，因此「真实输入时 compositor 是否把 popup
 放在正确位置、点击候选是否可达」需要手动输入确认。
@@ -140,13 +141,16 @@ fcitx5 -r -u keylume -D
 配置文件：`~/.config/fcitx5/conf/keylume.conf`（不存在时使用默认值）。
 
 ```ini
+# macos（圆角矩形候选栏，默认） / simple（原有矩形面板）
+Style=macos
 # auto / light / dark
 Theme=auto
 Font=Noto Sans CJK SC 10
 StatusFont=Noto Sans CJK SC Bold 9
-AccentColor=#82aaff
+AccentColor=#0A84FF
+# 只影响 simple 样式；macos 样式固定不透明
 Opacity=0.94
-CornerRadius=12
+CornerRadius=8
 
 ShowStatus=true
 # top-left / top-right / bottom-left / bottom-right
@@ -157,6 +161,13 @@ StatusMargin=12
 
 WheelForPaging=true
 ```
+
+`Style=macos` 使用单行圆角矩形候选栏：选中项为系统蓝圆角矩形、白字白数字，
+未选中候选使用小号灰数字；候选注释和 aux 不显示，预编辑交给 compositor 内联
+渲染；`hasNext` 时右端出现分隔线和 chevron，可直接点击翻页。`Style=simple`
+保留原有的矩形面板（preedit/aux/注释都画在面板里）。`macos` 样式使用纯色
+不透明背景，面板与选中项共用同一个 `CornerRadius`，不使用渐变或背景模糊。
+`Opacity` 仅对 `simple` 生效。
 
 `Theme=auto` 通过 `org.freedesktop.portal.Settings` 读取
 `org.freedesktop.appearance color-scheme`；读取失败时回退深色。
@@ -180,18 +191,22 @@ busctl --user call org.fcitx.Fcitx5 /controller \
 ## 已知限制（MVP）
 
 - 只处理 `frontendName() == "wayland_v2"` 的输入上下文。XWayland / XIM
-  应用不显示候选窗（状态胶囊仍工作）。
+  应用不显示候选窗（状态指示器仍工作）。
 - 未实现分数缩放（`wp_fractional_scale_v1`）；在 1.5x 屏幕上按 2x 整数倍
   渲染，文字清晰但尺寸取整。
-- 无动画、无毛玻璃；圆角与半透明背景已支持。
-- 候选窗目前是单行水平布局；垂直候选/分页按钮/aux 多行排版在 M2。
+- 无动画；macOS 样式使用纯色不透明背景与统一圆角的 1px 描边，不做渐变、
+  毛玻璃或背景模糊。
+- 候选窗固定单行水平布局；`macos` 样式带 chevron 翻页，`simple` 样式没有
+  分页按钮；垂直候选与 aux 多行排版在 M2。
+- `macos` 样式不渲染候选注释、aux 和面板内预编辑（preedit 由 compositor
+  内联显示）。
 - 没有 fcitx5-configtool 配置界面，需手改配置文件。
 - 候选窗的鼠标点击依赖 compositor 向 `zwp_input_popup_surface_v2` 发送
   指针事件；若不支持，仍可用键盘选词，滚轮翻页也可能不可用。
-- 状态胶囊是 `overlay` layer surface，会占据所配置角落的一小块区域并截获
+- 状态指示器是 `overlay` layer surface，会占据所配置角落的一小块区域并截获
   该区域的点击；不需要时可设 `ShowStatus=false`。
 - 托盘图标复用 fcitx5 的 `notificationitem`，显示输入法元数据中的
-  `Icon`（qingjian），不是胶囊里的“青”字；文字图标渲染原本依赖 classicui。
+  `Icon`（qingjian），不是状态指示器里的“青”字；文字图标渲染原本依赖 classicui。
   桌面环境需要提供 StatusNotifierWatcher/tray host，否则托盘不可见。
 - `notificationitem` 不可用时 keylume 仍正常加载，只会少一个托盘图标。
 - 依赖 fcitx5 内部接口（`waylandim` 的 `getInputMethodV2`），升级 fcitx5

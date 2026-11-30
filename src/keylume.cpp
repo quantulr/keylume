@@ -99,7 +99,7 @@ KeylumeUI::KeylumeUI(fcitx::Instance *instance) : instance_(instance) {
             }
         }));
 
-    // 状态胶囊会在 Wayland globals 就绪（onWaylandReady）或第一次 UI 更新时
+    // 状态指示器会在 Wayland globals 就绪（onWaylandReady）或第一次 UI 更新时
     // 刷新；构造期间不访问 InputMethodManager，避免 addon 加载顺序问题。
 }
 

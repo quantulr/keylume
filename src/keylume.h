@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: LGPL-2.1-or-later
  *
- * keylume：候选窗 + 常驻状态胶囊的 fcitx5 UI addon。
+ * keylume：候选窗 + 常驻状态指示器的 fcitx5 UI addon。
  */
 #ifndef KEYLUME_KEYLUME_H
 #define KEYLUME_KEYLUME_H

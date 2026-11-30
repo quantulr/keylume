@@ -89,7 +89,12 @@ Config loadConfig() {
         }
         auto key = toLower(trim(line.substr(0, pos)));
         auto value = trim(line.substr(pos + 1));
-        if (key == "theme") {
+        if (key == "style") {
+            auto v = toLower(value);
+            if (v == "macos" || v == "mac" || v == "simple") {
+                config.style = v == "simple" ? "simple" : "macos";
+            }
+        } else if (key == "theme") {
             auto v = toLower(value);
             if (v == "auto" || v == "light" || v == "dark") {
                 config.theme = v;

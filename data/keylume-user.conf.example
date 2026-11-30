@@ -1,14 +1,20 @@
 # 复制到 ~/.config/fcitx5/conf/keylume.conf
 # 修改后需要重启 fcitx5。
 
+# macos / simple
+# macos：单行圆角矩形候选栏（默认，候选注释/aux/面板内 preedit 不显示）
+# simple：原有矩形面板
+Style=macos
+
 # auto / light / dark
 Theme=auto
 
 Font=Noto Sans CJK SC 10
 StatusFont=Noto Sans CJK SC Bold 9
-AccentColor=#82aaff
+AccentColor=#0A84FF
+# 只影响 simple 样式；macos 样式固定不透明
 Opacity=0.94
-CornerRadius=12
+CornerRadius=8
 
 ShowStatus=true
 # top-left / top-right / bottom-left / bottom-right
