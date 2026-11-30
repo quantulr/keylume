@@ -1,0 +1,197 @@
+# keylume 技术方案
+
+## 1. 目标与范围
+
+### MVP（当前代码）
+
+- fcitx5 UI addon，`UserInterface` 同时处理：
+  - `InputPanel`：预编辑、候选、aux、overlay message；
+  - `StatusArea`：当前输入法标签与激活状态。
+- 候选窗：`zwp_input_popup_surface_v2`（niri 负责定位）。
+- 状态胶囊：`zwlr_layer_shell_v1`，固定锚点。
+- Cairo + Pango + shm 渲染；鼠标点击选词、滚轮翻页、点击胶囊切换输入法。
+- 深/浅色主题，`auto` 读取 portal `color-scheme`。
+
+### 非目标（M2/M3）
+
+- X11 / XWayland / XIM 候选窗（需要 xcb 后端）。
+- 分数缩放、多输出精细定位。
+- 动画、毛玻璃、完整主题编辑器。
+- fcitx5-configtool 配置页。
+
+## 2. 架构
+
+```
+ GTK4 / Qt6 应用
+      │ text-input-v3（客户端 side）
+      ▼
+    niri ──input-method-v2──▶ fcitx5 进程
+                                ├─ waylandim（持有 zwp_input_method_v2）
+                                └─ keylume（UserInterface）
+                                     ├─ PopupSurface   → zwp_input_popup_surface_v2
+                                     └─ StatusSurface  → wlr-layer-shell
+```
+
+### 2.1 UI addon 选择
+
+- `data/keylume.conf`：`Category=UI`、`UIPriority=100`。
+- `UserInterfaceManager::load()` 按 UIPriority 降序选择第一个
+  `available()` 为 true 的 UI（见 fcitx5 `src/lib/fcitx/userinterfacemanager.cpp`）。
+- `available()` 恒为 true：Wayland 连接晚到时，UI 仍可被选中，连接建立后由
+  `onReady` 刷新；未连接时所有操作安全地 no-op。
+
+### 2.2 候选窗
+
+1. 通过 `wayland` addon 的
+   `addConnectionCreatedCallback` 取得 fcitx5 的 `wl_display*`（该回调会立即
+   对已有连接触发，见 `src/modules/wayland/waylandmodule.cpp`）。
+2. 在同一个 display 上创建自己的 registry，绑定 `wl_compositor` / `wl_shm` /
+   `wl_seat` / `zwlr_layer_shell_v1`。不自行 dispatch，事件由 fcitx5 的
+   wayland 模块事件循环派发。
+3. 对每个 `wayland_v2` 输入上下文：
+   - 通过 `waylandim` addon 的公共 addon 接口
+     `IWaylandIMModule::getInputMethodV2(InputContext*)`
+     取得 `zwp_input_method_v2*`；
+   - 创建 `wl_surface`，调用
+     `zwp_input_method_v2_get_input_popup_surface(im, surface)` 赋角色；
+   - 渲染到 `wl_shm` ARGB buffer，attach/commit。位置、翻转、裁剪由
+     compositor 处理。
+4. 输入上下文变化（指针或 fabric）时销毁并重建 popup surface；隐藏时先销毁
+   `zwp_input_popup_surface_v2` 再销毁 `wl_surface`（协议要求）。
+
+### 2.3 状态胶囊
+
+- 同一 `wl_display` 上创建 layer surface：
+  - layer：`overlay`；
+  - anchor：按配置四角之一；
+  - `exclusive_zone = 0`，不挤占工作区；
+  - `keyboard_interactivity = none`，不抢键盘焦点；
+  - buffer scale：2（整数超采样）。
+- configure 后绘制；文本/激活状态变化时重绘。
+- 点击切换当前输入法组内的下一个输入法：
+  `InputMethodManager::setDefaultInputMethod()`。
+- 无焦点时保留最后一次状态；启动时回退到当前组的默认输入法标签
+  （`InputMethodEntry::label()`）。
+
+### 2.4 渲染
+
+- `cairo_image_surface_create_for_data` + `CAIRO_FORMAT_ARGB32`；
+  `cairo_surface_set_device_scale(scale, scale)` 后按逻辑坐标绘制。
+- Pango 负责字体与中文回退。默认字体 `Noto Sans CJK SC 10`。
+- Buffer 池：每个 surface 最多 4 个 shm buffer，`wl_buffer.release` 事件
+  标记空闲；全部忙时跳帧。
+- 候选布局目前为单行水平排列，超宽时按 `900px` 逻辑宽度裁剪。
+- 圆角背景 + 1px 边框；选中项圆角高亮。
+
+### 2.5 输入与交互
+
+- 候选窗是普通 `wl_surface`，接收 `wl_pointer` enter/motion/button/axis。
+- 左键命中候选矩形 → 遍历 `CandidateList`（跳过 placeholder）→
+  `CandidateWord::select(ic)`。
+- 滚轮：累计 `wl_fixed` 值，±10 触发一次 `PageableCandidateList::next/prev`。
+- 键盘导航仍由应用 → fcitx5 处理，面板不抓键盘。
+
+### 2.6 主题
+
+- `Theme=auto`：GDBus 同步调用
+  `org.freedesktop.portal.Settings.Read("org.freedesktop.appearance",
+  "color-scheme")`；0/1 视为深色，2 为浅色；失败回退深色。
+- MVP 只在启动/`reloadConfig` 时读取，**不监听**变化。
+- `AccentColor` 可覆盖强调色；`Opacity` 控制背景 alpha。
+
+## 3. 关键内部依赖与风险
+
+### 3.1 `waylandim` 内部接口
+
+`getInputMethodV2` 由 fcitx5 的 `waylandim_public.h` 声明，**未安装**到
+`/usr/include`。本项目复制了该头文件和 `zwp_input_method_v2.h`（fcitx5 的
+wayland 生成代码头文件），以便：
+
+- 通过 `AddonInstance::call<IWaylandIMModule::getInputMethodV2>` 调用；
+- 通过复制头文件中的 `operator zwp_input_method_v2*()` 取得裸指针。
+
+这依赖 `fcitx::wayland::ZwpInputMethodV2` 的**类布局**与 fcitx5 一致。
+当前锁定 fcitx5 5.1.24；升级 fcitx5 时必须重新核对
+`src/frontend/waylandim/waylandim_public.h` 与
+`src/lib/fcitx-wayland/input-method-v2/zwp_input_method_v2.h`，并重新编译。
+
+长期方案：向 fcitx5 提交 PR，在公开头文件中提供一个只返回
+`zwp_input_method_v2*` 的 UI 接口。
+
+### 3.2 合成器行为
+
+`zwp_input_popup_surface_v2` 的放置、边界翻转与裁剪由 compositor 决定。
+在 niri 26.04 上已确认 popup surface 能创建并成功提交 buffer；以下行为仍需
+在真实输入时手动确认：
+
+- 弹出位置是否跟随光标；
+- 靠近屏幕底部时是否翻转；
+- pointer 事件是否可达 popup surface；
+- 面板尺寸变化时的重定位行为。
+
+若 pointer 不可达，退路是只保留键盘选词，并把胶囊作为唯一的鼠标交互面。
+
+### 3.3 XWayland / XIM
+
+这类输入上下文没有 `zwp_input_method_v2`，MVP 直接隐藏候选窗。M2 需要
+xcb override-redirect 窗口后端，并把颜色/字体复用。
+
+### 3.4 崩溃隔离
+
+addon 跑在 fcitx5 进程内，任何崩溃会带走整个输入法。代码中所有 Wayland
+对象创建都判空，buffer 获取失败时跳帧，不抛异常。新增功能需保持这一约束。
+
+## 4. 数据流
+
+```
+按键
+ → fcitx5 engine 更新 InputPanel
+ → UserInterfaceManager::update(InputPanel, ic)
+ → KeylumeUI::update
+ → buildView(ic)：preedit / aux / candidates（outputFilter 后）
+ → WaylandBackend::showPanel
+ → Cairo 绘制到 shm buffer → wl_surface_commit
+```
+
+状态胶囊：
+
+```
+focus / IM 切换
+ → update(StatusArea) 或 FocusGroupFocusChanged
+ → statusInfo()：StatusArea actions 的 shortText，回退到
+   InputMethodEntry::label()
+ → WaylandBackend::setStatus → 重绘 layer surface
+```
+
+## 5. 构建与调试
+
+- `scripts/build-dev.sh`：直接调用 g++，无需 CMake。
+- `CMakeLists.txt`：标准安装路径 `lib/fcitx5` + `share/fcitx5/addon`。
+- 本地测试：`scripts/stage-dev.sh` +
+  `FCITX_ADDON_DIRS` / `FCITX_DATA_DIRS`。
+- 日志：`FCITX_INFO/ERROR`，`fcitx5 -D` 前台输出。
+- 构建时从系统 `wayland-protocols` 额外生成 `xdg-shell`。layer-shell 的
+  `get_popup` 在 `wl_interface` 中引用 `xdg_popup_interface`；即使不调用该
+  请求，不提供该符号也会导致 `dlopen` 失败。
+- 为 Wayland 代理注册的 listener 必须填满当前绑定版本可能收到的所有事件。
+  已为 `wl_seat.name` 和 `wl_pointer` 的 `frame` / `axis_*` / `warp` 补空
+  回调；否则 libwayland 遇到 NULL 回调会直接 `abort()`。
+
+## 6. 里程碑
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| M0 | 接口调研、编译通过、addon 可被 dlopen | 完成 |
+| M1 | 候选窗 + 状态胶囊 + 点击/滚轮 + auto 主题 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
+| M2 | 分数缩放、多输出、垂直候选、aux 排版、实时主题、X11 后端 | 计划 |
+| M3 | 设置界面、Noctalia/Quickshell 集成、AUR 打包 | 计划 |
+
+## 7. 参考源码（fcitx5 5.1.24）
+
+- `src/lib/fcitx/userinterface.h`
+- `src/lib/fcitx/userinterfacemanager.cpp`
+- `src/modules/wayland/waylandmodule.cpp`（连接回调与事件循环）
+- `src/frontend/waylandim/waylandim.cpp`（`getInputMethodV2`）
+- `src/ui/classic/waylandui.cpp`、`waylandinputwindow.cpp`（popup surface 用法）
+- `src/ui/classic/waylandwindow.cpp`（buffer / 缩放 / pointer 参考）
+- `src/ui/classic/inputwindow.cpp`（候选布局与交互参考）

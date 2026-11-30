@@ -1,0 +1,38 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ *
+ * keylume 配置读取。MVP 阶段直接读取 ~/.config/fcitx5/conf/keylume.conf，
+ * 不注册 fcitx5 的 Configuration 界面。
+ */
+#ifndef KEYLUME_CONFIG_H
+#define KEYLUME_CONFIG_H
+
+#include <string>
+
+namespace keylume {
+
+struct Config {
+    // auto / light / dark
+    std::string theme = "auto";
+    std::string font = "Noto Sans CJK SC 10";
+    std::string statusFont = "Noto Sans CJK SC Bold 9";
+    std::string accentColor;
+    double opacity = 0.94;
+    int cornerRadius = 12;
+    int statusWidth = 64;
+    int statusHeight = 28;
+    int statusMargin = 12;
+    bool showStatus = true;
+    // top-left / top-right / bottom-left / bottom-right
+    std::string statusPosition = "bottom-right";
+    bool wheelForPaging = true;
+};
+
+Config loadConfig();
+
+// 返回配置文件路径，便于日志与文档展示。
+std::string configPath();
+
+} // namespace keylume
+
+#endif // KEYLUME_CONFIG_H

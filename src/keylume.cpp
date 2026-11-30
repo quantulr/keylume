@@ -1,0 +1,386 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+#include "keylume.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <utility>
+
+#include <fcitx-utils/log.h>
+#include <fcitx/action.h>
+#include <fcitx/addonmanager.h>
+#include <fcitx/candidatelist.h>
+#include <fcitx/event.h>
+#include <fcitx/inputmethodentry.h>
+#include <fcitx/inputmethodgroup.h>
+#include <fcitx/inputmethodmanager.h>
+#include <fcitx/inputpanel.h>
+#include <fcitx/statusarea.h>
+#include <fcitx/text.h>
+
+#include "waylandim_public.h"
+#include "zwp_input_method_v2.h"
+
+namespace keylume {
+
+KeylumeUI::KeylumeUI(fcitx::Instance *instance) : instance_(instance) {
+    config_ = loadConfig();
+    theme_ = buildTheme(config_);
+    backend_ = std::make_unique<WaylandBackend>();
+    backend_->setTheme(theme_);
+    backend_->setStatusVisible(config_.showStatus);
+
+    auto *waylandAddon = instance_->addonManager().addon("wayland", true);
+    if (waylandAddon) {
+        waylandCreated_ =
+            waylandAddon
+                ->call<fcitx::IWaylandModule::addConnectionCreatedCallback>(
+                    [this](const std::string &name, wl_display *display,
+                           fcitx::FocusGroup *) {
+                        if (attached_) {
+                            return;
+                        }
+                        WaylandBackend::Callbacks callbacks;
+                        callbacks.candidateClicked = [this](int index) {
+                            selectCandidate(index);
+                        };
+                        callbacks.wheel = [this](bool up) { page(up); };
+                        callbacks.statusClicked = [this] {
+                            cycleInputMethod();
+                        };
+                        callbacks.onReady = [this] { onWaylandReady(); };
+                        displayName_ = name;
+                        attached_ = backend_->attach(display,
+                                                     std::move(callbacks));
+                        if (attached_) {
+                            FCITX_INFO()
+                                << "keylume: attached to wayland display "
+                                << name;
+                        }
+                    });
+        waylandClosed_ =
+            waylandAddon->call<
+                fcitx::IWaylandModule::addConnectionClosedCallback>(
+                [this](const std::string &name, wl_display *) {
+                    if (name != displayName_) {
+                        return;
+                    }
+                    FCITX_INFO() << "keylume: wayland display closed: "
+                                 << name;
+                    attached_ = false;
+                    displayName_.clear();
+                    panelIC_.unwatch();
+                    backend_->detach();
+                });
+    } else {
+        FCITX_WARN() << "keylume: wayland addon is not available";
+    }
+
+    eventHandlers_.push_back(instance_->watchEvent(
+        fcitx::EventType::FocusGroupFocusChanged,
+        fcitx::EventWatcherPhase::Default, [this](fcitx::Event &event) {
+            auto &focusEvent =
+                static_cast<fcitx::FocusGroupFocusChangedEvent &>(event);
+            if (!focusEvent.newFocus()) {
+                hidePanel();
+            }
+        }));
+    eventHandlers_.push_back(instance_->watchEvent(
+        fcitx::EventType::InputContextDestroyed,
+        fcitx::EventWatcherPhase::Default, [this](fcitx::Event &event) {
+            auto *contextEvent =
+                dynamic_cast<fcitx::InputContextEvent *>(&event);
+            if (contextEvent &&
+                contextEvent->inputContext() == panelIC_.get()) {
+                hidePanel();
+            }
+        }));
+
+    // 状态胶囊会在 Wayland globals 就绪（onWaylandReady）或第一次 UI 更新时
+    // 刷新；构造期间不访问 InputMethodManager，避免 addon 加载顺序问题。
+}
+
+KeylumeUI::~KeylumeUI() = default;
+
+void KeylumeUI::update(fcitx::UserInterfaceComponent component,
+                       fcitx::InputContext *inputContext) {
+    if (!inputContext) {
+        hidePanel();
+        return;
+    }
+    if (component == fcitx::UserInterfaceComponent::StatusArea) {
+        refreshStatus();
+        return;
+    }
+    refreshStatus();
+    refreshPanel(inputContext);
+}
+
+void KeylumeUI::suspend() { hidePanel(); }
+
+void KeylumeUI::resume() { refreshStatus(); }
+
+void KeylumeUI::reloadConfig() {
+    config_ = loadConfig();
+    theme_ = buildTheme(config_);
+    backend_->setTheme(theme_);
+    backend_->setStatusVisible(config_.showStatus);
+    refreshStatus();
+    if (auto *inputContext = instance_->mostRecentInputContext()) {
+        refreshPanel(inputContext);
+    }
+}
+
+void KeylumeUI::onWaylandReady() {
+    FCITX_INFO() << "keylume: wayland backend ready";
+    refreshStatus();
+    if (auto *inputContext = instance_->mostRecentInputContext()) {
+        refreshPanel(inputContext);
+    }
+}
+
+void KeylumeUI::refreshStatus() {
+    auto [text, active] = statusInfo(instance_->mostRecentInputContext());
+    backend_->setStatus(text, active);
+}
+
+void KeylumeUI::refreshPanel(fcitx::InputContext *inputContext) {
+    if (!attached_ || !backend_) {
+        hidePanel();
+        return;
+    }
+    // MVP 只支持 Wayland input-method-v2 上下文；XWayland/XIM 暂不显示候选窗。
+    if (inputContext->frontendName() != "wayland_v2" ||
+        !isOurDisplay(inputContext)) {
+        hidePanel();
+        return;
+    }
+    PanelView view = buildView(inputContext);
+    if (view.empty()) {
+        hidePanel();
+        return;
+    }
+    auto *im = inputMethodFor(inputContext);
+    if (!im) {
+        hidePanel();
+        return;
+    }
+    panelIC_ = inputContext->watch();
+    backend_->showPanel(view, inputContext->scaleFactor(), im, inputContext);
+}
+
+void KeylumeUI::hidePanel() {
+    if (backend_) {
+        backend_->hidePanel();
+    }
+    panelIC_.unwatch();
+}
+
+PanelView KeylumeUI::buildView(fcitx::InputContext *inputContext) const {
+    PanelView view;
+    const auto &inputPanel = inputContext->inputPanel();
+    if (inputPanel.empty()) {
+        if (!inputPanel.overlayMessage().empty()) {
+            view.overlay = instance_
+                               ->outputFilter(inputContext,
+                                              inputPanel.overlayMessage())
+                               .toString();
+        }
+        return view;
+    }
+
+    view.preedit = instance_
+                       ->outputFilter(inputContext, inputPanel.preedit())
+                       .toString();
+    view.auxUp = instance_
+                     ->outputFilter(inputContext, inputPanel.auxUp())
+                     .toString();
+    view.auxDown = instance_
+                       ->outputFilter(inputContext, inputPanel.auxDown())
+                       .toString();
+
+    auto candidateList = inputPanel.candidateList();
+    if (!candidateList) {
+        return view;
+    }
+
+    for (int i = 0; i < candidateList->size(); ++i) {
+        const auto &word = candidateList->candidate(i);
+        if (word.isPlaceHolder()) {
+            continue;
+        }
+        CandidateView candidate;
+        candidate.label =
+            instance_
+                ->outputFilter(inputContext, word.hasCustomLabel()
+                                                ? word.customLabel()
+                                                : candidateList->label(i))
+                .toString();
+        candidate.text =
+            instance_->outputFilter(inputContext, word.text()).toString();
+        candidate.comment =
+            instance_->outputFilter(inputContext, word.comment()).toString();
+        candidate.selected = (i == candidateList->cursorIndex());
+        view.candidates.push_back(std::move(candidate));
+    }
+
+    if (auto *pageable = dynamic_cast<fcitx::PageableCandidateList *>(
+            candidateList.get())) {
+        view.hasPrev = pageable->hasPrev();
+        view.hasNext = pageable->hasNext();
+    }
+    return view;
+}
+
+std::pair<std::string, bool>
+KeylumeUI::statusInfo(fcitx::InputContext *inputContext) const {
+    std::string text;
+    bool active = false;
+
+    if (inputContext) {
+        const auto &statusArea = inputContext->statusArea();
+        active = !statusArea.actions(fcitx::StatusGroup::InputMethod).empty();
+        for (auto group : {fcitx::StatusGroup::InputMethod,
+                           fcitx::StatusGroup::BeforeInputMethod,
+                           fcitx::StatusGroup::AfterInputMethod}) {
+            for (auto *action : statusArea.actions(group)) {
+                // 只有注册到 UserInterfaceManager 的 action 才有 id，
+                // 其余多半是引擎内部临时 action。
+                if (!action->id()) {
+                    continue;
+                }
+                auto shortText = action->shortText(inputContext);
+                if (!shortText.empty()) {
+                    text = shortText;
+                    break;
+                }
+                auto longText = action->longText(inputContext);
+                if (!longText.empty()) {
+                    text = longText;
+                    break;
+                }
+            }
+            if (!text.empty()) {
+                break;
+            }
+        }
+        if (!active) {
+            active = inputContext->hasFocus();
+        }
+    }
+
+    if (text.empty()) {
+        auto &manager = instance_->inputMethodManager();
+        const auto &group = manager.currentGroup();
+        auto *entry = manager.entry(group.defaultInputMethod());
+        if (entry) {
+            text = entry->label();
+            if (text.empty()) {
+                text = entry->nativeName();
+            }
+            if (text.empty()) {
+                text = entry->name();
+            }
+        }
+    }
+    if (text.empty()) {
+        text = "EN";
+    }
+    return {text, active};
+}
+
+bool KeylumeUI::isOurDisplay(fcitx::InputContext *inputContext) const {
+    // wayland 模块的默认连接名就是空字符串，对应 InputContext::display()
+    // 的值 "wayland:"；不能把空名字当成"未连接"。
+    const auto display = inputContext->display();
+    return display == displayName_ || display == "wayland:" + displayName_;
+}
+
+zwp_input_method_v2 *
+KeylumeUI::inputMethodFor(fcitx::InputContext *inputContext) {
+    auto *waylandim = instance_->addonManager().addon("waylandim", true);
+    if (!waylandim) {
+        return nullptr;
+    }
+    // 注意：这里复用了 fcitx5 的 waylandim 内部接口（见 src/zwp_input_method_v2.h）。
+    // 该接口不是 fcitx5 的公开 ABI，升级 fcitx5 时需要重新核对。
+    auto *im =
+        waylandim->call<fcitx::IWaylandIMModule::getInputMethodV2>(inputContext);
+    if (!im) {
+        return nullptr;
+    }
+    return static_cast<zwp_input_method_v2 *>(*im);
+}
+
+void KeylumeUI::selectCandidate(int index) {
+    auto *inputContext = panelIC_.get();
+    if (!inputContext) {
+        return;
+    }
+    auto candidateList = inputContext->inputPanel().candidateList();
+    if (!candidateList) {
+        return;
+    }
+    int displayIndex = 0;
+    for (int i = 0; i < candidateList->size(); ++i) {
+        const auto &word = candidateList->candidate(i);
+        if (word.isPlaceHolder()) {
+            continue;
+        }
+        if (displayIndex == index) {
+            word.select(inputContext);
+            inputContext->updateUserInterface(
+                fcitx::UserInterfaceComponent::InputPanel, true);
+            return;
+        }
+        ++displayIndex;
+    }
+}
+
+void KeylumeUI::page(bool forward) {
+    auto *inputContext = panelIC_.get();
+    if (!inputContext) {
+        return;
+    }
+    auto candidateList = inputContext->inputPanel().candidateList();
+    if (!candidateList) {
+        return;
+    }
+    auto *pageable = dynamic_cast<fcitx::PageableCandidateList *>(
+        candidateList.get());
+    if (!pageable) {
+        return;
+    }
+    if (forward) {
+        pageable->next();
+    } else {
+        pageable->prev();
+    }
+    inputContext->updateUserInterface(
+        fcitx::UserInterfaceComponent::InputPanel, true);
+}
+
+void KeylumeUI::cycleInputMethod() {
+    auto &manager = instance_->inputMethodManager();
+    const auto &group = manager.currentGroup();
+    const auto &items = group.inputMethodList();
+    if (items.size() < 2) {
+        refreshStatus();
+        return;
+    }
+    const std::string current = group.defaultInputMethod();
+    std::size_t index = 0;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (items[i].name() == current) {
+            index = i;
+            break;
+        }
+    }
+    const std::string next = items[(index + 1) % items.size()].name();
+    manager.setDefaultInputMethod(next);
+    refreshStatus();
+}
+
+} // namespace keylume

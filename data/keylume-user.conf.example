@@ -1,0 +1,20 @@
+# 复制到 ~/.config/fcitx5/conf/keylume.conf
+# 修改后需要重启 fcitx5。
+
+# auto / light / dark
+Theme=auto
+
+Font=Noto Sans CJK SC 10
+StatusFont=Noto Sans CJK SC Bold 9
+AccentColor=#82aaff
+Opacity=0.94
+CornerRadius=12
+
+ShowStatus=true
+# top-left / top-right / bottom-left / bottom-right
+StatusPosition=bottom-right
+StatusWidth=64
+StatusHeight=28
+StatusMargin=12
+
+WheelForPaging=true

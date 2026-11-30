@@ -1,0 +1,75 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ *
+ * keylume：fcitx5 的 Wayland 原生输入法面板。
+ * 数据模型：把 fcitx5 的 InputPanel 转换成渲染层可用的纯数据。
+ */
+#ifndef KEYLUME_PANELVIEW_H
+#define KEYLUME_PANELVIEW_H
+
+#include <string>
+#include <vector>
+
+namespace keylume {
+
+struct RectI {
+    int x = 0;
+    int y = 0;
+    int w = 0;
+    int h = 0;
+
+    bool contains(double px, double py) const {
+        return px >= x && px < x + w && py >= y && py < y + h;
+    }
+};
+
+struct CandidateView {
+    std::string label;
+    std::string text;
+    std::string comment;
+    bool selected = false;
+};
+
+struct PanelView {
+    std::string preedit;
+    std::string auxUp;
+    std::string auxDown;
+    std::string overlay;
+    std::vector<CandidateView> candidates;
+    bool hasPrev = false;
+    bool hasNext = false;
+
+    bool empty() const {
+        return preedit.empty() && auxUp.empty() && auxDown.empty() &&
+               overlay.empty() && candidates.empty();
+    }
+};
+
+struct Rgba {
+    double r = 1.0;
+    double g = 1.0;
+    double b = 1.0;
+    double a = 1.0;
+};
+
+struct Theme {
+    bool dark = true;
+    Rgba bg;
+    Rgba fg;
+    Rgba sub;
+    Rgba accent;
+    Rgba highlight;
+    Rgba border;
+    std::string font = "Noto Sans CJK SC 10";
+    std::string statusFont = "Noto Sans CJK SC Bold 9";
+    int cornerRadius = 12;
+    int statusWidth = 64;
+    int statusHeight = 28;
+    int statusMargin = 12;
+    // 0 = top-left, 1 = top-right, 2 = bottom-left, 3 = bottom-right
+    int statusPosition = 3;
+};
+
+} // namespace keylume
+
+#endif // KEYLUME_PANELVIEW_H
