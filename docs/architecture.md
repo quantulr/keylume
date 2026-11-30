@@ -11,11 +11,13 @@
 - 状态指示器：`zwlr_layer_shell_v1`，固定锚点。
 - Cairo + Pango + shm 渲染；鼠标点击选词、滚轮翻页、点击状态指示器切换输入法。
 - 深/浅色主题，`auto` 读取 portal `color-scheme`。
+- `wp_fractional_scale_v1` + `wp_viewporter`：按 1.5x 等分数缩放直接渲染，
+  buffer 与物理像素 1:1。
 
 ### 非目标（M2/M3）
 
 - X11 / XWayland / XIM 候选窗（需要 xcb 后端）。
-- 分数缩放、多输出精细定位。
+- 多输出精细定位。
 - 动画、毛玻璃、完整主题编辑器。
 - fcitx5-configtool 配置页。
 
@@ -79,7 +81,14 @@
 ### 2.4 渲染
 
 - `cairo_image_surface_create_for_data` + `CAIRO_FORMAT_ARGB32`；
-  `cairo_surface_set_device_scale(scale, scale)` 后按逻辑坐标绘制。
+  `cairo_surface_set_device_scale(sx, sy)` 后按逻辑坐标绘制。
+- 分数缩放：每个 surface 创建 `wp_fractional_scale_v1` 与 `wp_viewport`。
+  收到 `preferred_scale`（1/120 单位）后，buffer 像素 = 逻辑尺寸 × scale，
+  `wl_surface` buffer scale 固定为 1，`wp_viewport.set_destination()` 设为
+  逻辑尺寸。compositor 因此按 1:1 物理像素采样，Pango 文字不再被拉伸。
+- 无 `viewporter` / `fractional-scale` 时回退到整数 buffer scale。
+- 状态指示器与候选窗分别跟踪 preferred scale；surface 重建时先用最近一次
+  已知 scale 绘制，避免首帧模糊。
 - Pango 负责字体与中文回退。默认字体 `Noto Sans CJK SC 10`。
 - Buffer 池：每个 surface 最多 4 个 shm buffer，`wl_buffer.release` 事件
   标记空闲；全部忙时跳帧。
@@ -198,9 +207,10 @@ focus / IM 切换
 - 本地测试：`scripts/stage-dev.sh` +
   `FCITX_ADDON_DIRS` / `FCITX_DATA_DIRS`。
 - 日志：`FCITX_INFO/ERROR`，`fcitx5 -D` 前台输出。
-- 构建时从系统 `wayland-protocols` 额外生成 `xdg-shell`。layer-shell 的
-  `get_popup` 在 `wl_interface` 中引用 `xdg_popup_interface`；即使不调用该
-  请求，不提供该符号也会导致 `dlopen` 失败。
+- 构建时从系统 `wayland-protocols` 额外生成 `xdg-shell`、`viewporter` 和
+  `fractional-scale-v1`。layer-shell 的 `get_popup` 在 `wl_interface` 中引用
+  `xdg_popup_interface`；即使不调用该请求，不提供该符号也会导致 `dlopen`
+  失败。
 - 为 Wayland 代理注册的 listener 必须填满当前绑定版本可能收到的所有事件。
   已为 `wl_seat.name` 和 `wl_pointer` 的 `frame` / `axis_*` / `warp` 补空
   回调；否则 libwayland 遇到 NULL 回调会直接 `abort()`。
@@ -211,7 +221,7 @@ focus / IM 切换
 |---|---|---|
 | M0 | 接口调研、编译通过、addon 可被 dlopen | 完成 |
 | M1 | 候选窗 + 状态指示器 + 系统托盘 + 点击/滚轮 + auto 主题 + macOS 圆角样式 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
-| M2 | 分数缩放、多输出、垂直候选、aux 排版、实时主题、X11 后端 | 计划 |
+| M2 | 多输出精细定位、垂直候选、aux 排版、实时主题、X11 后端 | 计划 |
 | M3 | 设置界面、Noctalia/Quickshell 集成、AUR 打包 | 计划 |
 
 ## 7. 参考源码（fcitx5 5.1.24）

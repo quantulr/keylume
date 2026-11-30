@@ -34,8 +34,12 @@ if(NOT WAYLAND_PROTOCOLS_DIR)
     set(WAYLAND_PROTOCOLS_DIR "/usr/share/wayland-protocols")
 endif()
 set(XDG_XML "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
-if(NOT EXISTS "${XDG_XML}")
-    message(FATAL_ERROR "xdg-shell.xml not found: ${XDG_XML}")
+set(VIEWPORTER_XML "${WAYLAND_PROTOCOLS_DIR}/stable/viewporter/viewporter.xml")
+set(FRACTIONAL_XML
+    "${WAYLAND_PROTOCOLS_DIR}/staging/fractional-scale/fractional-scale-v1.xml")
+if(NOT EXISTS "${XDG_XML}" OR NOT EXISTS "${VIEWPORTER_XML}"
+   OR NOT EXISTS "${FRACTIONAL_XML}")
+    message(FATAL_ERROR "Required wayland-protocols XML not found under ${WAYLAND_PROTOCOLS_DIR}")
 endif()
 
 add_custom_command(
@@ -71,6 +75,28 @@ add_custom_command(
     DEPENDS "${XDG_XML}"
     VERBATIM)
 
+add_custom_command(
+    OUTPUT
+        "${PROTO_DIR}/viewporter-client-protocol.h"
+        "${PROTO_DIR}/viewporter-protocol.c"
+    COMMAND "${WAYLAND_SCANNER}" client-header "${VIEWPORTER_XML}"
+            "${PROTO_DIR}/viewporter-client-protocol.h"
+    COMMAND "${WAYLAND_SCANNER}" private-code "${VIEWPORTER_XML}"
+            "${PROTO_DIR}/viewporter-protocol.c"
+    DEPENDS "${VIEWPORTER_XML}"
+    VERBATIM)
+
+add_custom_command(
+    OUTPUT
+        "${PROTO_DIR}/fractional-scale-v1-client-protocol.h"
+        "${PROTO_DIR}/fractional-scale-v1-protocol.c"
+    COMMAND "${WAYLAND_SCANNER}" client-header "${FRACTIONAL_XML}"
+            "${PROTO_DIR}/fractional-scale-v1-client-protocol.h"
+    COMMAND "${WAYLAND_SCANNER}" private-code "${FRACTIONAL_XML}"
+            "${PROTO_DIR}/fractional-scale-v1-protocol.c"
+    DEPENDS "${FRACTIONAL_XML}"
+    VERBATIM)
+
 add_library(keylume MODULE
     src/addon.cpp
     src/config.cpp
@@ -80,6 +106,8 @@ add_library(keylume MODULE
     "${PROTO_DIR}/wayland-input-method-unstable-v2-protocol.c"
     "${PROTO_DIR}/wlr-layer-shell-unstable-v1-protocol.c"
     "${PROTO_DIR}/xdg-shell-protocol.c"
+    "${PROTO_DIR}/viewporter-protocol.c"
+    "${PROTO_DIR}/fractional-scale-v1-protocol.c"
 )
 
 target_include_directories(keylume PRIVATE

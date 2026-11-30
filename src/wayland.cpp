@@ -23,6 +23,8 @@
 
 #include "fcitx-utils/log.h"
 
+#include "fractional-scale-v1-client-protocol.h"
+#include "viewporter-client-protocol.h"
 #include "wayland-input-method-unstable-v2-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
@@ -585,6 +587,8 @@ struct WaylandBackend::Impl {
     wl_seat *seat = nullptr;
     wl_pointer *pointer = nullptr;
     zwlr_layer_shell_v1 *layerShell = nullptr;
+    wp_viewporter *viewporter = nullptr;
+    wp_fractional_scale_manager_v1 *fractionalScaleManager = nullptr;
 
     bool ready = false;
     bool statusVisible = true;
@@ -600,9 +604,19 @@ struct WaylandBackend::Impl {
     zwp_input_method_v2 *panelIM = nullptr;
     const void *panelICKey = nullptr;
     bool panelCommitted = false;
+    double lastLoggedPanelScale = 0.0;
+    wp_viewport *panelViewport = nullptr;
+    wp_fractional_scale_v1 *panelFractionalScale = nullptr;
+    double panelPreferredScale = 0.0;
+    double panelFallbackScale = 1.0;
+    PanelView lastPanelView;
 
     wl_surface *statusSurface = nullptr;
     zwlr_layer_surface_v1 *statusLayer = nullptr;
+    wp_viewport *statusViewport = nullptr;
+    wp_fractional_scale_v1 *statusFractionalScale = nullptr;
+    double statusPreferredScale = 0.0;
+    double lastPreferredScale = 0.0;
 
     std::vector<std::unique_ptr<ShmBuffer>> panelBuffers;
     std::vector<std::unique_ptr<ShmBuffer>> statusBuffers;
@@ -629,6 +643,14 @@ void flushDisplay(WaylandBackend::Impl *impl) {
 }
 
 void destroyPanelSurface(WaylandBackend::Impl *impl) {
+    if (impl->panelFractionalScale) {
+        wp_fractional_scale_v1_destroy(impl->panelFractionalScale);
+        impl->panelFractionalScale = nullptr;
+    }
+    if (impl->panelViewport) {
+        wp_viewport_destroy(impl->panelViewport);
+        impl->panelViewport = nullptr;
+    }
     if (impl->panelPopup) {
         zwp_input_popup_surface_v2_destroy(impl->panelPopup);
         impl->panelPopup = nullptr;
@@ -640,11 +662,21 @@ void destroyPanelSurface(WaylandBackend::Impl *impl) {
     impl->panelIM = nullptr;
     impl->panelICKey = nullptr;
     impl->panelCommitted = false;
+    impl->panelPreferredScale = 0.0;
+    impl->lastPanelView = {};
     impl->candidateRects.clear();
     impl->hasNextPageRect = false;
 }
 
 void destroyStatusSurface(WaylandBackend::Impl *impl) {
+    if (impl->statusFractionalScale) {
+        wp_fractional_scale_v1_destroy(impl->statusFractionalScale);
+        impl->statusFractionalScale = nullptr;
+    }
+    if (impl->statusViewport) {
+        wp_viewport_destroy(impl->statusViewport);
+        impl->statusViewport = nullptr;
+    }
     if (impl->statusLayer) {
         zwlr_layer_surface_v1_destroy(impl->statusLayer);
         impl->statusLayer = nullptr;
@@ -656,6 +688,7 @@ void destroyStatusSurface(WaylandBackend::Impl *impl) {
     impl->layerConfigured = false;
     impl->layerWidth = 0;
     impl->layerHeight = 0;
+    impl->statusPreferredScale = 0.0;
 }
 
 std::unique_ptr<ShmBuffer> createShmBuffer(WaylandBackend::Impl *impl, int width,
@@ -746,7 +779,170 @@ ShmBuffer *acquireBuffer(std::vector<std::unique_ptr<ShmBuffer>> &pool,
     return nullptr;
 }
 
+struct RenderTarget {
+    int bufferScale = 1;
+    int pixelWidth = 0;
+    int pixelHeight = 0;
+    double deviceScaleX = 1.0;
+    double deviceScaleY = 1.0;
+    bool useViewport = false;
+};
+
+RenderTarget computeRenderTarget(int logicalWidth, int logicalHeight,
+                                 double scale, bool hasViewport) {
+    RenderTarget target;
+    if (hasViewport) {
+        scale = std::clamp(scale, 0.5, 4.0);
+        target.bufferScale = 1;
+        target.pixelWidth =
+            std::max(1, static_cast<int>(std::lround(logicalWidth * scale)));
+        target.pixelHeight =
+            std::max(1, static_cast<int>(std::lround(logicalHeight * scale)));
+        target.deviceScaleX =
+            static_cast<double>(target.pixelWidth) / logicalWidth;
+        target.deviceScaleY =
+            static_cast<double>(target.pixelHeight) / logicalHeight;
+        target.useViewport = true;
+    } else {
+        int bufferScale =
+            std::clamp(static_cast<int>(std::lround(scale)), 1, 4);
+        target.bufferScale = bufferScale;
+        target.pixelWidth = logicalWidth * bufferScale;
+        target.pixelHeight = logicalHeight * bufferScale;
+        target.deviceScaleX = bufferScale;
+        target.deviceScaleY = bufferScale;
+    }
+    return target;
+}
+
+void commitPanel(WaylandBackend::Impl *impl, const PanelView &view,
+                 const PanelLayout *precomputed = nullptr) {
+    if (!impl->panelSurface || !impl->shm) {
+        return;
+    }
+    PanelLayout measured;
+    const PanelLayout *layout = precomputed;
+    if (!layout) {
+        cairo_surface_t *measureSurface =
+            cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
+        cairo_t *measureCr = cairo_create(measureSurface);
+        measured = computePanelLayout(measureCr, view, impl->theme);
+        cairo_destroy(measureCr);
+        cairo_surface_destroy(measureSurface);
+        layout = &measured;
+    }
+    if (layout->width <= 0 || layout->height <= 0) {
+        return;
+    }
+
+    double scale =
+        impl->panelPreferredScale > 0
+            ? impl->panelPreferredScale
+            : (impl->lastPreferredScale > 0 ? impl->lastPreferredScale
+                                            : impl->panelFallbackScale);
+    RenderTarget target =
+        computeRenderTarget(layout->width, layout->height, scale,
+                            impl->panelViewport != nullptr);
+    ShmBuffer *buffer = acquireBuffer(impl->panelBuffers, impl,
+                                      target.pixelWidth, target.pixelHeight);
+    if (!buffer) {
+        return;
+    }
+
+    cairo_surface_t *surface = cairo_image_surface_create_for_data(
+        static_cast<unsigned char *>(buffer->data), CAIRO_FORMAT_ARGB32,
+        target.pixelWidth, target.pixelHeight, buffer->stride);
+    cairo_surface_set_device_scale(surface, target.deviceScaleX,
+                                   target.deviceScaleY);
+    cairo_t *cr = cairo_create(surface);
+    paintPanel(cr, view, impl->theme, *layout);
+    cairo_destroy(cr);
+    cairo_surface_flush(surface);
+    cairo_surface_destroy(surface);
+
+    if (target.useViewport) {
+        wp_viewport_set_destination(impl->panelViewport, layout->width,
+                                    layout->height);
+    }
+    wl_surface_set_buffer_scale(impl->panelSurface, target.bufferScale);
+    wl_surface_attach(impl->panelSurface, buffer->buffer, 0, 0);
+    wl_surface_damage_buffer(impl->panelSurface, 0, 0, target.pixelWidth,
+                             target.pixelHeight);
+    wl_surface_commit(impl->panelSurface);
+    if (!impl->panelCommitted ||
+        std::abs(impl->lastLoggedPanelScale - target.deviceScaleX) > 0.001) {
+        impl->panelCommitted = true;
+        impl->lastLoggedPanelScale = target.deviceScaleX;
+        FCITX_INFO() << "keylume: panel committed " << layout->width << "x"
+                     << layout->height << " buffer=" << target.pixelWidth
+                     << "x" << target.pixelHeight
+                     << " scale=" << target.deviceScaleX
+                     << " candidates=" << view.candidates.size();
+    }
+    impl->candidateRects = layout->candRects;
+    impl->nextPageRect = layout->nextRect;
+    impl->hasNextPageRect = layout->hasNextRect;
+}
+
 void renderStatus(WaylandBackend::Impl *impl);
+
+const wp_fractional_scale_v1_listener fractionalScaleListener = [] {
+    wp_fractional_scale_v1_listener listener{};
+    listener.preferred_scale = [](void *data, wp_fractional_scale_v1 *object,
+                                  uint32_t scale) {
+        auto *impl = static_cast<WaylandBackend::Impl *>(data);
+        if (scale == 0) {
+            return;
+        }
+        const double value = scale / 120.0;
+        impl->lastPreferredScale = value;
+        if (object == impl->panelFractionalScale) {
+            if (std::abs(impl->panelPreferredScale - value) < 0.001) {
+                return;
+            }
+            impl->panelPreferredScale = value;
+            FCITX_INFO() << "keylume: panel preferred scale " << value;
+            if (impl->panelSurface && !impl->lastPanelView.empty()) {
+                commitPanel(impl, impl->lastPanelView);
+                flushDisplay(impl);
+            }
+        } else if (object == impl->statusFractionalScale) {
+            if (std::abs(impl->statusPreferredScale - value) < 0.001) {
+                return;
+            }
+            impl->statusPreferredScale = value;
+            FCITX_INFO() << "keylume: status preferred scale " << value;
+            renderStatus(impl);
+        }
+    };
+    return listener;
+}();
+
+void setupSurfaceScaling(WaylandBackend::Impl *impl, wl_surface *surface,
+                         bool panel) {
+    if (!surface) {
+        return;
+    }
+    wp_viewport **viewport =
+        panel ? &impl->panelViewport : &impl->statusViewport;
+    wp_fractional_scale_v1 **fractionalScale = panel
+                                                  ? &impl->panelFractionalScale
+                                                  : &impl->statusFractionalScale;
+    if (impl->viewporter && !*viewport) {
+        *viewport = wp_viewporter_get_viewport(impl->viewporter, surface);
+        FCITX_INFO() << "keylume: " << (panel ? "panel" : "status")
+                     << " viewport created";
+    }
+    if (impl->fractionalScaleManager && !*fractionalScale) {
+        *fractionalScale =
+            wp_fractional_scale_manager_v1_get_fractional_scale(
+                impl->fractionalScaleManager, surface);
+        wp_fractional_scale_v1_add_listener(*fractionalScale,
+                                            &fractionalScaleListener, impl);
+        FCITX_INFO() << "keylume: " << (panel ? "panel" : "status")
+                     << " fractional scale attached";
+    }
+}
 
 void maybeCreateStatus(WaylandBackend::Impl *impl) {
     if (!impl->compositor || !impl->shm || !impl->layerShell ||
@@ -787,6 +983,7 @@ void maybeCreateStatus(WaylandBackend::Impl *impl) {
     }();
     zwlr_layer_surface_v1_add_listener(impl->statusLayer, &layerListener,
                                        impl);
+    setupSurfaceScaling(impl, impl->statusSurface, false);
 
     uint32_t anchor = 0;
     int top = 0, right = 0, bottom = 0, left = 0;
@@ -827,7 +1024,6 @@ void maybeCreateStatus(WaylandBackend::Impl *impl) {
     zwlr_layer_surface_v1_set_keyboard_interactivity(
         impl->statusLayer,
         ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
-    wl_surface_set_buffer_scale(impl->statusSurface, kStatusBufferScale);
     wl_surface_commit(impl->statusSurface);
     flushDisplay(impl);
 }
@@ -841,18 +1037,25 @@ void renderStatus(WaylandBackend::Impl *impl) {
     if (width <= 0 || height <= 0) {
         return;
     }
-    int pixelWidth = width * kStatusBufferScale;
-    int pixelHeight = height * kStatusBufferScale;
+    double scale =
+        impl->statusPreferredScale > 0
+            ? impl->statusPreferredScale
+            : (impl->lastPreferredScale > 0
+                   ? impl->lastPreferredScale
+                   : static_cast<double>(kStatusBufferScale));
+    RenderTarget target = computeRenderTarget(
+        width, height, scale, impl->statusViewport != nullptr);
     ShmBuffer *buffer =
-        acquireBuffer(impl->statusBuffers, impl, pixelWidth, pixelHeight);
+        acquireBuffer(impl->statusBuffers, impl, target.pixelWidth,
+                      target.pixelHeight);
     if (!buffer) {
         return;
     }
     cairo_surface_t *surface = cairo_image_surface_create_for_data(
         static_cast<unsigned char *>(buffer->data), CAIRO_FORMAT_ARGB32,
-        pixelWidth, pixelHeight, buffer->stride);
-    cairo_surface_set_device_scale(surface, kStatusBufferScale,
-                                   kStatusBufferScale);
+        target.pixelWidth, target.pixelHeight, buffer->stride);
+    cairo_surface_set_device_scale(surface, target.deviceScaleX,
+                                   target.deviceScaleY);
     cairo_t *cr = cairo_create(surface);
     paintStatus(cr, impl->statusText, impl->statusActive, impl->theme, width,
                 height);
@@ -860,10 +1063,28 @@ void renderStatus(WaylandBackend::Impl *impl) {
     cairo_surface_flush(surface);
     cairo_surface_destroy(surface);
 
+    if (target.useViewport) {
+        wp_viewport_set_destination(impl->statusViewport, width, height);
+    }
+    wl_surface_set_buffer_scale(impl->statusSurface, target.bufferScale);
     wl_surface_attach(impl->statusSurface, buffer->buffer, 0, 0);
-    wl_surface_damage_buffer(impl->statusSurface, 0, 0, pixelWidth,
-                             pixelHeight);
+    wl_surface_damage_buffer(impl->statusSurface, 0, 0, target.pixelWidth,
+                             target.pixelHeight);
     wl_surface_commit(impl->statusSurface);
+    flushDisplay(impl);
+}
+
+void refreshSurfaceScaling(WaylandBackend::Impl *impl) {
+    if (impl->statusSurface) {
+        setupSurfaceScaling(impl, impl->statusSurface, false);
+        renderStatus(impl);
+    }
+    if (impl->panelSurface) {
+        setupSurfaceScaling(impl, impl->panelSurface, true);
+        if (!impl->lastPanelView.empty()) {
+            commitPanel(impl, impl->lastPanelView);
+        }
+    }
     flushDisplay(impl);
 }
 
@@ -1039,6 +1260,21 @@ void registryGlobal(void *data, wl_registry *registry, uint32_t name,
         impl->layerShell = static_cast<zwlr_layer_shell_v1 *>(
             wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface, 1));
         maybeCreateStatus(impl);
+    } else if (std::strcmp(interface, wp_viewporter_interface.name) == 0 &&
+               !impl->viewporter) {
+        impl->viewporter = static_cast<wp_viewporter *>(
+            wl_registry_bind(registry, name, &wp_viewporter_interface, 1));
+        FCITX_INFO() << "keylume: viewporter bound";
+        refreshSurfaceScaling(impl);
+    } else if (std::strcmp(
+                   interface,
+                   wp_fractional_scale_manager_v1_interface.name) == 0 &&
+               !impl->fractionalScaleManager) {
+        impl->fractionalScaleManager =
+            static_cast<wp_fractional_scale_manager_v1 *>(wl_registry_bind(
+                registry, name, &wp_fractional_scale_manager_v1_interface, 1));
+        FCITX_INFO() << "keylume: fractional scale manager bound";
+        refreshSurfaceScaling(impl);
     }
     maybeReady(impl);
 }
@@ -1176,39 +1412,10 @@ void WaylandBackend::showPanel(const PanelView &view, double scaleFactor,
         FCITX_INFO() << "keylume: input popup surface created";
     }
 
-    int scale = static_cast<int>(std::lround(scaleFactor));
-    scale = std::clamp(scale, 1, 3);
-    int pixelWidth = layout.width * scale;
-    int pixelHeight = layout.height * scale;
-    ShmBuffer *buffer =
-        acquireBuffer(d_->panelBuffers, d_.get(), pixelWidth, pixelHeight);
-    if (!buffer) {
-        return;
-    }
-
-    cairo_surface_t *surface = cairo_image_surface_create_for_data(
-        static_cast<unsigned char *>(buffer->data), CAIRO_FORMAT_ARGB32,
-        pixelWidth, pixelHeight, buffer->stride);
-    cairo_surface_set_device_scale(surface, scale, scale);
-    cairo_t *cr = cairo_create(surface);
-    paintPanel(cr, view, d_->theme, layout);
-    cairo_destroy(cr);
-    cairo_surface_flush(surface);
-    cairo_surface_destroy(surface);
-
-    wl_surface_set_buffer_scale(d_->panelSurface, scale);
-    wl_surface_attach(d_->panelSurface, buffer->buffer, 0, 0);
-    wl_surface_damage_buffer(d_->panelSurface, 0, 0, pixelWidth, pixelHeight);
-    wl_surface_commit(d_->panelSurface);
-    if (!d_->panelCommitted) {
-        d_->panelCommitted = true;
-        FCITX_INFO() << "keylume: panel committed " << layout.width << "x"
-                     << layout.height
-                     << " candidates=" << view.candidates.size();
-    }
-    d_->candidateRects = layout.candRects;
-    d_->nextPageRect = layout.nextRect;
-    d_->hasNextPageRect = layout.hasNextRect;
+    setupSurfaceScaling(d_.get(), d_->panelSurface, true);
+    d_->lastPanelView = view;
+    d_->panelFallbackScale = scaleFactor > 0 ? scaleFactor : 1.0;
+    commitPanel(d_.get(), view, &layout);
     flushDisplay(d_.get());
 }
 

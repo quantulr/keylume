@@ -48,9 +48,10 @@ sudo pacman -S --needed base-devel pkgconf wayland wayland-protocols \
 # 可选：sudo pacman -S --needed cmake ninja
 ```
 
-构建时会额外生成 `xdg-shell` 协议代码。keylume 实际不使用 xdg-shell；这是
-因为 `wlr-layer-shell` 的 `get_popup` 消息在 `wl_interface` 中引用了
-`xdg_popup_interface`，即使不调用该请求，动态加载时也必须解析这个符号。
+构建时会额外生成 `xdg-shell`、`viewporter` 与 `fractional-scale-v1` 协议
+代码。keylume 不使用 xdg-shell；生成它是因为 `wlr-layer-shell` 的 `get_popup`
+消息在 `wl_interface` 中引用了 `xdg_popup_interface`，即使不调用该请求，动态
+加载时也必须解析这个符号。后两者用于 1.5x 等分数缩放下的 1:1 物理像素渲染。
 
 ## 构建
 
@@ -105,7 +106,11 @@ busctl --user call org.fcitx.Fcitx5 /controller \
 - addon 出现在 `GetAddons`，`CurrentUI` 切换为 `keylume`。
 - 日志依次出现 `attached to wayland display`、`wayland globals ready`、
   `status layer surface created`、`status layer configured 64x28`、
-  `input popup surface created`、`panel committed`、`notification item enabled`。
+  `status preferred scale 1.5`、`input popup surface created`、
+  `panel preferred scale 1.5`、`panel committed ... buffer=... scale=...`、
+  `notification item enabled`。
+- 状态指示器与候选窗都按 1.5x 渲染：例如 39x36 逻辑面板对应 59x54
+  buffer（`wp_viewport` destination 为 39x36，buffer scale 1）。
 - 系统托盘注册成功：Noctalia 的 StatusNotifierWatcher 中出现 fcitx 的
   `/StatusNotifierItem`，`IconName=qingjian`、tooltip 标题为“青简”。
 - 进程在测试期间保持存活，SIGTERM 后正常卸载 addon。
@@ -192,8 +197,10 @@ busctl --user call org.fcitx.Fcitx5 /controller \
 
 - 只处理 `frontendName() == "wayland_v2"` 的输入上下文。XWayland / XIM
   应用不显示候选窗（状态指示器仍工作）。
-- 未实现分数缩放（`wp_fractional_scale_v1`）；在 1.5x 屏幕上按 2x 整数倍
-  渲染，文字清晰但尺寸取整。
+- 分数缩放通过 `wp_fractional_scale_v1` + `wp_viewporter` 实现；compositor
+  不提供这两个全局时回退到整数 buffer scale。
+- 多输出不同缩放：面板在重建 surface 时使用最近一次 `preferred_scale`，
+  随后由新 output 的事件纠正，首次绘制可能有极短过渡。
 - 无动画；macOS 样式使用纯色不透明背景与统一圆角的 1px 描边，不做渐变、
   毛玻璃或背景模糊。
 - 候选窗固定单行水平布局；`macos` 样式带 chevron 翻页，`simple` 样式没有
