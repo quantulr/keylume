@@ -34,6 +34,10 @@ struct Config {
 
 Config loadConfig();
 
+// 保留文件中已有的注释和未知键，只更新已知键；写入采用同目录临时文件
+// + rename，避免读到半截配置。
+bool saveConfig(const Config &config, std::string *error = nullptr);
+
 // 返回配置文件路径，便于日志与文档展示。
 std::string configPath();
 

@@ -45,6 +45,7 @@ public:
     bool ready() const;
 
     void setTheme(const Theme &theme);
+    void setWheelPaging(bool enabled);
 
     void showPanel(const PanelView &view, double scaleFactor,
                    zwp_input_method_v2 *im, const void *icKey);

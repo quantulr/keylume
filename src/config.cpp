@@ -8,7 +8,12 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <locale>
+#include <sstream>
 #include <string>
+#include <unistd.h>
+#include <vector>
 
 namespace keylume {
 
@@ -139,6 +144,170 @@ Config loadConfig() {
         }
     }
     return config;
+}
+
+namespace {
+
+std::string formatOpacity(double value) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::fixed << std::setprecision(2) << value;
+    return out.str();
+}
+
+std::string boolValue(bool value) {
+    return value ? "true" : "false";
+}
+
+} // namespace
+
+bool saveConfig(const Config &config, std::string *error) {
+    auto fail = [error](const std::string &message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+
+    struct Field {
+        const char *key;
+        std::string value;
+        bool seen = false;
+    };
+
+    std::vector<Field> fields = {
+        {"Style", config.style},
+        {"Orientation", config.orientation},
+        {"Theme", config.theme},
+        {"Font", config.font},
+        {"StatusFont", config.statusFont},
+        {"AccentColor", config.accentColor},
+        {"Opacity", formatOpacity(config.opacity)},
+        {"CornerRadius", std::to_string(config.cornerRadius)},
+        {"StatusWidth", std::to_string(config.statusWidth)},
+        {"StatusHeight", std::to_string(config.statusHeight)},
+        {"StatusMargin", std::to_string(config.statusMargin)},
+        {"ShowStatus", boolValue(config.showStatus)},
+        {"StatusPosition", config.statusPosition},
+        {"WheelForPaging", boolValue(config.wheelForPaging)},
+    };
+
+    auto fieldIndex = [&fields](const std::string &key) -> int {
+        for (size_t i = 0; i < fields.size(); ++i) {
+            if (toLower(fields[i].key) == key) {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    };
+
+    std::error_code ec;
+    std::filesystem::path path = configPath();
+    const bool existed = std::filesystem::exists(path, ec);
+    if (ec) {
+        return fail("无法检查配置文件 " + path.string() + "：" + ec.message());
+    }
+    std::vector<std::string> lines;
+    {
+        std::ifstream in(path);
+        if (existed && !in) {
+            return fail("无法读取现有配置文件 " + path.string());
+        }
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            lines.push_back(line);
+        }
+        if (in.bad()) {
+            return fail("读取配置文件失败：" + path.string());
+        }
+    }
+
+    for (auto &line : lines) {
+        std::string trimmed = trim(line);
+        if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';') {
+            continue;
+        }
+        auto pos = trimmed.find('=');
+        if (pos == std::string::npos) {
+            continue;
+        }
+        auto key = toLower(trim(trimmed.substr(0, pos)));
+        int index = fieldIndex(key);
+        if (index < 0 && key == "layout") {
+            index = fieldIndex("orientation");
+        }
+        if (index >= 0) {
+            line = trim(trimmed.substr(0, pos)) + "=" + fields[index].value;
+            fields[index].seen = true;
+        }
+    }
+
+    bool appendedHeader = false;
+    for (const auto &field : fields) {
+        if (field.seen) {
+            continue;
+        }
+        if (!appendedHeader) {
+            if (!lines.empty() && !trim(lines.back()).empty()) {
+                lines.emplace_back();
+            }
+            lines.emplace_back("# keylume-settings");
+            appendedHeader = true;
+        }
+        lines.emplace_back(std::string(field.key) + "=" + field.value);
+    }
+
+    std::filesystem::path parent = path.parent_path();
+    std::filesystem::create_directories(parent, ec);
+    if (ec) {
+        return fail("无法创建配置目录 " + parent.string() + "：" + ec.message());
+    }
+
+    std::filesystem::path temp =
+        parent / (".keylume.conf." + std::to_string(::getpid()) + ".tmp");
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            return fail("无法写入临时配置文件 " + temp.string());
+        }
+        for (const auto &line : lines) {
+            out << line << '\n';
+        }
+        out.flush();
+        if (!out) {
+            out.close();
+            std::filesystem::remove(temp, ec);
+            return fail("写入配置文件失败：" + path.string());
+        }
+    }
+
+    auto permissions = std::filesystem::perms::owner_read |
+                       std::filesystem::perms::owner_write |
+                       std::filesystem::perms::group_read |
+                       std::filesystem::perms::others_read;
+    auto existing = std::filesystem::status(path, ec);
+    if (!ec && std::filesystem::exists(existing)) {
+        permissions = existing.permissions();
+    }
+    std::filesystem::permissions(temp, permissions,
+                                 std::filesystem::perm_options::replace, ec);
+    if (ec) {
+        std::filesystem::remove(temp, ec);
+        return fail("无法设置配置文件权限：" + ec.message());
+    }
+
+    std::filesystem::rename(temp, path, ec);
+    if (ec) {
+        std::filesystem::remove(temp, ec);
+        return fail("无法更新配置文件 " + path.string() + "：" + ec.message());
+    }
+    if (error) {
+        error->clear();
+    }
+    return true;
 }
 
 } // namespace keylume

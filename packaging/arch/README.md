@@ -21,9 +21,15 @@ sudo pacman -U keylume-*.pkg.tar.zst
 
 ```
 /usr/lib/fcitx5/libkeylume.so
+/usr/bin/keylume-settings
 /usr/share/fcitx5/addon/keylume.conf
+/usr/share/applications/io.github.quantulr.Keylume.Settings.desktop
+/usr/share/icons/hicolor/scalable/apps/keylume.svg
 /usr/share/doc/keylume/
 ```
+
+运行 `keylume-settings` 或从桌面菜单打开“keylume 设置”。保存后 addon
+通过 inotify 自动重载，不需要重启 fcitx5。
 
 `data/keylume.conf` 中 `UIPriority=100`，高于 classicui 和 kimpanel；
 安装后重启 fcitx5 即会自动选用 keylume。回滚：

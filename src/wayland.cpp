@@ -713,6 +713,7 @@ struct WaylandBackend::Impl {
 
     bool ready = false;
     bool statusVisible = true;
+    bool wheelPaging = true;
     bool layerConfigured = false;
     uint32_t layerWidth = 0;
     uint32_t layerHeight = 0;
@@ -1322,7 +1323,8 @@ void registryGlobal(void *data, wl_registry *registry, uint32_t name,
                                            wl_fixed_t value) {
                             auto *impl =
                                 static_cast<WaylandBackend::Impl *>(data);
-                            if (!impl->pointerOnPanel ||
+                            if (!impl->wheelPaging ||
+                                !impl->pointerOnPanel ||
                                 axis != WL_POINTER_AXIS_VERTICAL_SCROLL) {
                                 return;
                             }
@@ -1478,6 +1480,16 @@ void WaylandBackend::setTheme(const Theme &theme) {
     if (recreateStatus) {
         destroyStatusSurface(d_.get());
         maybeCreateStatus(d_.get());
+    }
+}
+
+void WaylandBackend::setWheelPaging(bool enabled) {
+    if (!d_) {
+        return;
+    }
+    d_->wheelPaging = enabled;
+    if (!enabled) {
+        d_->scroll = 0.0;
     }
 }
 

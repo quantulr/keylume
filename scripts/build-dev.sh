@@ -69,3 +69,10 @@ done
 
 "$CXX" -shared -o "$BUILD/libkeylume.so" "$OBJ"/*.o $LIBS -lm
 echo "built: $BUILD/libkeylume.so"
+
+GTK_CFLAGS=$(pkg-config --cflags gtk4 libadwaita-1)
+GTK_LIBS=$(pkg-config --libs gtk4 libadwaita-1)
+"$CXX" -std=c++20 -O2 -Wall -Wextra -I"$ROOT/src" $GTK_CFLAGS \
+    "$ROOT/src/settings.cpp" "$ROOT/src/config.cpp" \
+    -o "$BUILD/keylume-settings" $GTK_LIBS
+echo "built: $BUILD/keylume-settings"

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=keylume 设置
+GenericName=输入法面板设置
+Comment=配置 fcitx5 keylume 候选栏与状态指示器
+Exec=keylume-settings
+Icon=keylume
+Terminal=false
+Type=Application
+Categories=Settings;DesktopSettings;
+Keywords=fcitx5;input method;keylume;候选窗;
+StartupNotify=true

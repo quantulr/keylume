@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include <fcitx-utils/eventloopinterface.h>
 #include <fcitx-utils/handlertable.h>
 #include <fcitx-utils/trackableobject.h>
 #include <fcitx/addoninstance.h>
@@ -44,6 +45,8 @@ public:
 
 private:
     void onWaylandReady();
+    void startConfigWatch();
+    void stopConfigWatch();
     void refreshStatus();
     void refreshPanel(fcitx::InputContext *inputContext);
     void hidePanel();
@@ -72,6 +75,11 @@ private:
         waylandClosed_;
     std::vector<std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>>>
         eventHandlers_;
+
+    // 监听配置目录，keylume-settings 保存后立即重载，避免 fcitx5-remote -r。
+    std::unique_ptr<fcitx::EventSourceIO> configWatch_;
+    int configWatchFd_ = -1;
+    std::string configWatchName_;
 
     std::string displayName_;
     bool attached_ = false;

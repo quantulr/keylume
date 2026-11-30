@@ -4,10 +4,16 @@
 #include "keylume.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstddef>
+#include <cstring>
+#include <filesystem>
 #include <string>
+#include <sys/inotify.h>
+#include <unistd.h>
 #include <utility>
 
+#include <fcitx-utils/event.h>
 #include <fcitx-utils/log.h>
 #include <fcitx/action.h>
 #include <fcitx/addonmanager.h>
@@ -32,6 +38,7 @@ KeylumeUI::KeylumeUI(fcitx::Instance *instance) : instance_(instance) {
     backend_ = std::make_unique<WaylandBackend>();
     backend_->setTheme(theme_);
     backend_->setStatusVisible(config_.showStatus);
+    backend_->setWheelPaging(config_.wheelForPaging);
 
     auto *waylandAddon = instance_->addonManager().addon("wayland", true);
     if (waylandAddon) {
@@ -99,11 +106,16 @@ KeylumeUI::KeylumeUI(fcitx::Instance *instance) : instance_(instance) {
             }
         }));
 
+    startConfigWatch();
+
     // 状态指示器会在 Wayland globals 就绪（onWaylandReady）或第一次 UI 更新时
     // 刷新；构造期间不访问 InputMethodManager，避免 addon 加载顺序问题。
 }
 
-KeylumeUI::~KeylumeUI() { setTrayIconEnabled(false); }
+KeylumeUI::~KeylumeUI() {
+    stopConfigWatch();
+    setTrayIconEnabled(false);
+}
 
 void KeylumeUI::setTrayIconEnabled(bool enabled) {
     if (trayIconEnabled_ == enabled) {
@@ -159,10 +171,79 @@ void KeylumeUI::reloadConfig() {
     theme_ = buildTheme(config_);
     backend_->setTheme(theme_);
     backend_->setStatusVisible(config_.showStatus);
+    backend_->setWheelPaging(config_.wheelForPaging);
     refreshStatus();
     if (auto *inputContext = instance_->mostRecentInputContext()) {
         refreshPanel(inputContext);
     }
+}
+
+void KeylumeUI::startConfigWatch() {
+    if (configWatch_) {
+        return;
+    }
+
+    const std::filesystem::path path(configPath());
+    const std::string directory = path.parent_path().string();
+    int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (fd < 0) {
+        FCITX_WARN() << "keylume: inotify_init1 failed: "
+                     << std::strerror(errno);
+        return;
+    }
+    if (inotify_add_watch(fd, directory.c_str(),
+                          IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE |
+                              IN_DELETE | IN_MOVED_FROM) < 0) {
+        FCITX_WARN() << "keylume: cannot watch " << directory << ": "
+                     << std::strerror(errno);
+        ::close(fd);
+        return;
+    }
+
+    configWatchFd_ = fd;
+    configWatchName_ = path.filename().string();
+    configWatch_ = instance_->eventLoop().addIOEvent(
+        fd, fcitx::IOEventFlag::In,
+        [this](fcitx::EventSourceIO *, int watchFd, fcitx::IOEventFlags) {
+            bool changed = false;
+            alignas(struct inotify_event) char buffer[4096];
+            for (;;) {
+                ssize_t length = ::read(watchFd, buffer, sizeof(buffer));
+                if (length <= 0) {
+                    break;
+                }
+                for (char *cursor = buffer; cursor < buffer + length;) {
+                    auto *event =
+                        reinterpret_cast<struct inotify_event *>(cursor);
+                    if (event->len > 0 && configWatchName_ == event->name) {
+                        changed = true;
+                    }
+                    cursor += sizeof(struct inotify_event) + event->len;
+                }
+            }
+            if (changed) {
+                FCITX_INFO()
+                    << "keylume: configuration changed, reloading";
+                reloadConfig();
+            }
+            return true;
+        });
+    if (!configWatch_) {
+        ::close(fd);
+        configWatchFd_ = -1;
+        configWatchName_.clear();
+        return;
+    }
+    FCITX_INFO() << "keylume: watching configuration " << path;
+}
+
+void KeylumeUI::stopConfigWatch() {
+    configWatch_.reset();
+    if (configWatchFd_ >= 0) {
+        ::close(configWatchFd_);
+        configWatchFd_ = -1;
+    }
+    configWatchName_.clear();
 }
 
 void KeylumeUI::onWaylandReady() {

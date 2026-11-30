@@ -19,7 +19,7 @@
 - X11 / XWayland / XIM 候选窗（需要 xcb 后端）。
 - 多输出精细定位。
 - 动画、毛玻璃、完整主题编辑器。
-- fcitx5-configtool 配置页。
+- fcitx5-configtool 配置页（设置通过独立的 `keylume-settings` 提供）。
 
 ## 2. 架构
 
@@ -116,7 +116,8 @@
   `CandidateWord::select(ic)`。
 - macOS 样式 chevron 命中（横向右侧 / 纵向底部）→
   `PageableCandidateList::next()`。
-- 滚轮：累计 `wl_fixed` 值，±10 触发一次 `PageableCandidateList::next/prev`。
+- 滚轮：累计 `wl_fixed` 值，±10 触发一次 `PageableCandidateList::next/prev`；
+  `WheelForPaging=false` 时忽略滚轮事件，chevron 点击仍可翻页。
 - 键盘导航仍由应用 → fcitx5 处理，面板不抓键盘。
 
 ### 2.6 主题
@@ -142,6 +143,25 @@
 - 托盘图标使用输入法元数据里的 `Icon=`（qingjian）；文字标签图标依赖
   classicui 的 `labelIcon()`，keylume 模式下不可用，因此托盘显示图标而不是
   “青”字。
+
+### 2.8 设置窗口与热重载
+
+- `src/settings.cpp` 编译为独立的 `keylume-settings`，使用 GTK4 + libadwaita，
+  链接 `src/config.cpp`；addon 本身不链接 GTK。
+- 设置项覆盖 `Config` 的全部字段：样式、排布、主题、字体、强调色、圆角、
+  不透明度、状态指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，
+  由主题决定。
+- `saveConfig()` 逐行解析现有文件，只替换已知键（大小写不敏感，兼容
+  `Layout` 别名），保留注释、未知键和其余格式；缺失键追加到文件末尾。写入
+  同目录临时文件后 `rename()`，并尽量保留原文件权限，避免 addon 读到半截
+  配置。
+- addon 构造时在配置目录上建立 inotify watch（`IN_CLOSE_WRITE |
+  IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_MOVED_FROM`），通过
+  `EventLoopInterface::addIOEvent()` 注册到 fcitx5 事件循环。只处理文件名为
+  `keylume.conf` 的事件；命中后调用 `reloadConfig()` 重建主题并刷新状态
+  指示器与当前候选面板。
+- 不使用 `fcitx5-remote -r`：全局 reload 会重新加载 UI addon，且此前在焦点
+  切换期间触发过 fcitx5 断言崩溃。inotify 只影响 keylume 自身配置。
 
 ## 3. 关键内部依赖与风险
 
@@ -209,8 +229,10 @@ focus / IM 切换
 
 ## 5. 构建与调试
 
-- `scripts/build-dev.sh`：直接调用 g++，无需 CMake。
-- `CMakeLists.txt`：标准安装路径 `lib/fcitx5` + `share/fcitx5/addon`。
+- `scripts/build-dev.sh`：直接调用 g++，无需 CMake；同时构建 addon 与
+  `build/keylume-settings`（GTK4/libadwaita）。
+- `CMakeLists.txt`：addon 安装到 `lib/fcitx5` + `share/fcitx5/addon`；设置
+  程序安装到 `bin`，并安装 desktop 入口与 hicolor 图标。
 - 托盘接口来自 `Fcitx5ModuleNotificationItem`：dev 脚本加入对应
   `-I`，CMake 链接 `Fcitx5::Module::NotificationItem`。
 - 本地测试：`scripts/stage-dev.sh` +
@@ -231,7 +253,7 @@ focus / IM 切换
 | M0 | 接口调研、编译通过、addon 可被 dlopen | 完成 |
 | M1 | 候选窗 + 状态指示器 + 系统托盘 + 点击/滚轮 + auto 主题 + macOS 圆角样式 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
 | M2 | 多输出精细定位、aux 排版、实时主题、X11 后端 | 计划 |
-| M3 | 设置界面、Noctalia/Quickshell 集成、AUR 打包 | 计划 |
+| M3 | 设置界面（基础版完成）、Noctalia/Quickshell 集成、AUR 打包 | 进行中 |
 
 ## 7. 参考源码（fcitx5 5.1.24）
 

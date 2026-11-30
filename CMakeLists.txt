@@ -18,6 +18,8 @@ pkg_check_modules(Cairo REQUIRED IMPORTED_TARGET cairo)
 pkg_check_modules(Pango REQUIRED IMPORTED_TARGET pangocairo)
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(Gio REQUIRED IMPORTED_TARGET gio-2.0)
+pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
+pkg_check_modules(Adw REQUIRED IMPORTED_TARGET libadwaita-1)
 
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 
@@ -128,7 +130,24 @@ target_link_libraries(keylume PRIVATE
 
 target_compile_options(keylume PRIVATE -Wall -Wextra)
 
+add_executable(keylume-settings
+    src/settings.cpp
+    src/config.cpp
+)
+target_include_directories(keylume-settings PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(keylume-settings PRIVATE
+    PkgConfig::GTK4
+    PkgConfig::Adw)
+target_compile_options(keylume-settings PRIVATE -Wall -Wextra)
+
 install(TARGETS keylume
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/fcitx5")
+install(TARGETS keylume-settings
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES data/keylume.conf
         DESTINATION "${CMAKE_INSTALL_DATADIR}/fcitx5/addon")
+install(FILES data/io.github.quantulr.Keylume.Settings.desktop
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+install(FILES data/keylume.svg
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
