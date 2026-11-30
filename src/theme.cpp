@@ -117,6 +117,7 @@ Theme buildTheme(const Config &config) {
     }
     theme.dark = dark;
     theme.macosStyle = config.style != "simple";
+    theme.verticalCandidates = config.orientation == "vertical";
 
     if (theme.macosStyle) {
         // macOS 风格：纯色不透明背景、统一圆角与 1px 描边。

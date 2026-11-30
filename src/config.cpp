@@ -94,6 +94,13 @@ Config loadConfig() {
             if (v == "macos" || v == "mac" || v == "simple") {
                 config.style = v == "simple" ? "simple" : "macos";
             }
+        } else if (key == "orientation" || key == "layout") {
+            auto v = toLower(value);
+            if (v == "vertical" || v == "v") {
+                config.orientation = "vertical";
+            } else if (v == "horizontal" || v == "h") {
+                config.orientation = "horizontal";
+            }
         } else if (key == "theme") {
             auto v = toLower(value);
             if (v == "auto" || v == "light" || v == "dark") {

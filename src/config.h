@@ -14,6 +14,8 @@ namespace keylume {
 struct Config {
     // macos（圆角矩形候选栏） / simple（原有矩形面板）
     std::string style = "macos";
+    // horizontal（默认） / vertical
+    std::string orientation = "horizontal";
     // auto / light / dark
     std::string theme = "auto";
     std::string font = "Noto Sans CJK SC 10";

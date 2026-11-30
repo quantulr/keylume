@@ -56,6 +56,8 @@ struct Theme {
     bool dark = true;
     // macOS 圆角矩形候选栏；false 时使用原有矩形面板样式。
     bool macosStyle = true;
+    // 候选竖向排列；false 时单行横排。
+    bool verticalCandidates = false;
     Rgba bg;
     Rgba fg;
     Rgba sub;

@@ -148,6 +148,8 @@ fcitx5 -r -u keylume -D
 ```ini
 # macos（圆角矩形候选栏，默认） / simple（原有矩形面板）
 Style=macos
+# horizontal（默认，单行横排） / vertical（纵向列表）
+Orientation=horizontal
 # auto / light / dark
 Theme=auto
 Font=Noto Sans CJK SC 10
@@ -167,12 +169,13 @@ StatusMargin=12
 WheelForPaging=true
 ```
 
-`Style=macos` 使用单行圆角矩形候选栏：选中项为系统蓝圆角矩形、白字白数字，
-未选中候选使用小号灰数字；候选注释和 aux 不显示，预编辑交给 compositor 内联
-渲染；`hasNext` 时右端出现分隔线和 chevron，可直接点击翻页。`Style=simple`
-保留原有的矩形面板（preedit/aux/注释都画在面板里）。`macos` 样式使用纯色
-不透明背景，面板与选中项共用同一个 `CornerRadius`，不使用渐变或背景模糊。
-`Opacity` 仅对 `simple` 生效。
+`Style=macos` 使用圆角矩形候选栏：`Orientation=horizontal` 时单行横排，
+`hasNext` 在右端显示分隔线和 chevron；`Orientation=vertical` 时候选纵向
+排列，翻页 chevron 位于底部。选中项为系统蓝圆角矩形、白字白数字，未选中
+候选使用小号灰数字；候选注释和 aux 不显示，预编辑交给 compositor 内联渲染。
+`Style=simple` 保留原有的矩形面板（preedit/aux/注释都画在面板里），同样支持
+`Orientation=vertical`。`macos` 样式使用纯色不透明背景，面板与选中项共用
+同一个 `CornerRadius`，不使用渐变或背景模糊。`Opacity` 仅对 `simple` 生效。
 
 `Theme=auto` 通过 `org.freedesktop.portal.Settings` 读取
 `org.freedesktop.appearance color-scheme`；读取失败时回退深色。
@@ -203,8 +206,8 @@ busctl --user call org.fcitx.Fcitx5 /controller \
   随后由新 output 的事件纠正，首次绘制可能有极短过渡。
 - 无动画；macOS 样式使用纯色不透明背景与统一圆角的 1px 描边，不做渐变、
   毛玻璃或背景模糊。
-- 候选窗固定单行水平布局；`macos` 样式带 chevron 翻页，`simple` 样式没有
-  分页按钮；垂直候选与 aux 多行排版在 M2。
+- 候选窗支持横排（默认）与竖排；`macos` 横向模式带右端 chevron 翻页，
+  纵向模式带底部 chevron，`simple` 样式没有分页按钮；aux 多行排版在 M2。
 - `macos` 样式不渲染候选注释、aux 和面板内预编辑（preedit 由 compositor
   内联显示）。
 - 没有 fcitx5-configtool 配置界面，需手改配置文件。

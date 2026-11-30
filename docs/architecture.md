@@ -92,11 +92,13 @@
 - Pango 负责字体与中文回退。默认字体 `Noto Sans CJK SC 10`。
 - Buffer 池：每个 surface 最多 4 个 shm buffer，`wl_buffer.release` 事件
   标记空闲；全部忙时跳帧。
-- `Style=macos`（默认）：单行圆角矩形候选栏。选中项为强调色圆角矩形 + 白字，
-  未选中候选的数字用 0.76 倍字号和次级色；候选注释、aux 不参与布局。
-  `hasNext` 时右侧绘制分隔线与 chevron，命中区域单独上报给指针处理器。
-  候选栏与选中项共用同一个圆角半径。
-- `Style=simple`：原有矩形面板，保留 preedit、aux、注释与单行候选。
+- `Style=macos`（默认）：圆角矩形候选栏。`Orientation=horizontal` 时单行
+  横排，`vertical` 时纵向列表；选中项为强调色圆角矩形 + 白字，未选中候选的
+  数字用 0.76 倍字号和次级色；候选注释、aux 不参与布局。`hasNext` 时横向
+  模式在右侧、纵向模式在底部绘制分隔线与 chevron，命中区域单独上报给指针
+  处理器。候选栏与选中项共用同一个圆角半径。
+- `Style=simple`：原有矩形面板，保留 preedit、aux、注释与候选；同样支持
+  横排与竖排。
 - 两种样式都按 `900px` 逻辑宽度裁剪。
 - 背景、选中高亮与边框由同一套 cairo 绘制；macOS 样式使用纯色不透明背景与
   1px 描边，不使用渐变，也不做背景模糊；`Opacity` 仅作用于 `simple`。
@@ -106,7 +108,8 @@
 - 候选窗是普通 `wl_surface`，接收 `wl_pointer` enter/motion/button/axis。
 - 左键命中候选矩形 → 遍历 `CandidateList`（跳过 placeholder）→
   `CandidateWord::select(ic)`。
-- macOS 样式右端 chevron 命中 → `PageableCandidateList::next()`。
+- macOS 样式 chevron 命中（横向右侧 / 纵向底部）→
+  `PageableCandidateList::next()`。
 - 滚轮：累计 `wl_fixed` 值，±10 触发一次 `PageableCandidateList::next/prev`。
 - 键盘导航仍由应用 → fcitx5 处理，面板不抓键盘。
 
@@ -221,7 +224,7 @@ focus / IM 切换
 |---|---|---|
 | M0 | 接口调研、编译通过、addon 可被 dlopen | 完成 |
 | M1 | 候选窗 + 状态指示器 + 系统托盘 + 点击/滚轮 + auto 主题 + macOS 圆角样式 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
-| M2 | 多输出精细定位、垂直候选、aux 排版、实时主题、X11 后端 | 计划 |
+| M2 | 多输出精细定位、aux 排版、实时主题、X11 后端 | 计划 |
 | M3 | 设置界面、Noctalia/Quickshell 集成、AUR 打包 | 计划 |
 
 ## 7. 参考源码（fcitx5 5.1.24）

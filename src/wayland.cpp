@@ -176,6 +176,7 @@ struct PanelLayout {
     int overlayWidth = 0;
     RectI nextRect;
     bool hasNextRect = false;
+    bool vertical = false;
 };
 
 PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
@@ -198,45 +199,90 @@ PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
     }
 
     if (!view.candidates.empty()) {
-        int textHeight = 0;
-        int x = kMacBarPad;
-        for (const auto &candidate : view.candidates) {
-            auto label = measureText(cr, labelDesc, candidate.label);
-            auto text = measureText(cr, theme.font, candidate.text);
-            int itemWidth = label.w +
-                            (candidate.label.empty() ? 0 : kMacLabelGap) +
-                            text.w;
-            textHeight = std::max(textHeight, std::max(label.h, text.h));
-            layout.candX.push_back(x + kMacItemPad);
-            layout.candRects.push_back(
-                RectI{x, 0, itemWidth + kMacItemPad * 2, 0});
-            x += itemWidth + kMacItemPad * 2 + kMacItemGap;
+        if (theme.verticalCandidates) {
+            layout.vertical = true;
+            int textHeight = 0;
+            int maxItemWidth = 0;
+            for (const auto &candidate : view.candidates) {
+                auto label = measureText(cr, labelDesc, candidate.label);
+                auto text = measureText(cr, theme.font, candidate.text);
+                int itemWidth = label.w +
+                                (candidate.label.empty() ? 0 : kMacLabelGap) +
+                                text.w;
+                textHeight = std::max(textHeight, std::max(label.h, text.h));
+                maxItemWidth = std::max(maxItemWidth, itemWidth);
+            }
+
+            int rowHeight = std::max(kMacBarMinHeight - kMacPillInset * 2,
+                                     textHeight + kMacBarExtraHeight -
+                                         kMacPillInset * 2);
+            int barWidth =
+                maxItemWidth + kMacItemPad * 2 + kMacBarPad * 2;
+            int rowY = y + kMacBarPad;
+            for (size_t i = 0; i < view.candidates.size(); ++i) {
+                layout.candX.push_back(kMacBarPad + kMacItemPad);
+                layout.candRects.push_back(
+                    RectI{kMacBarPad, rowY, barWidth - kMacBarPad * 2,
+                          rowHeight});
+                rowY += rowHeight + kMacItemGap;
+            }
+
+            int barHeight = rowY - kMacItemGap - y + kMacBarPad;
+            if (view.hasNext) {
+                constexpr int kFooterHeight = 18;
+                layout.nextRect =
+                    RectI{kMacBarPad, rowY, barWidth - kMacBarPad * 2,
+                          kFooterHeight};
+                layout.hasNextRect = true;
+                barHeight = rowY - y + kFooterHeight + kMacBarPad;
+            }
+
+            layout.candY = y;
+            layout.candH = barHeight;
+            layout.candBarWidth = barWidth;
+            contentWidth = std::max(contentWidth, barWidth);
+        } else {
+            int textHeight = 0;
+            int x = kMacBarPad;
+            for (const auto &candidate : view.candidates) {
+                auto label = measureText(cr, labelDesc, candidate.label);
+                auto text = measureText(cr, theme.font, candidate.text);
+                int itemWidth = label.w +
+                                (candidate.label.empty() ? 0 : kMacLabelGap) +
+                                text.w;
+                textHeight = std::max(textHeight, std::max(label.h, text.h));
+                layout.candX.push_back(x + kMacItemPad);
+                layout.candRects.push_back(
+                    RectI{x, 0, itemWidth + kMacItemPad * 2, 0});
+                x += itemWidth + kMacItemPad * 2 + kMacItemGap;
+            }
+
+            int barHeight =
+                std::max(kMacBarMinHeight, textHeight + kMacBarExtraHeight);
+            int contentEnd = x - kMacItemGap;
+            int barWidth = contentEnd + kMacBarPad;
+
+            for (auto &rect : layout.candRects) {
+                rect.y = y + kMacPillInset;
+                rect.h = barHeight - kMacPillInset * 2;
+            }
+
+            layout.candY = y;
+            layout.candH = barHeight;
+
+            if (view.hasNext) {
+                int dividerX = contentEnd + kMacChevronGap;
+                int chevronCenterX = dividerX + kMacChevronWidth / 2;
+                layout.nextRect = RectI{dividerX, y + 4, kMacChevronWidth,
+                                        barHeight - 8};
+                layout.hasNextRect = true;
+                barWidth =
+                    chevronCenterX + kMacChevronWidth / 2 + kMacBarPad;
+            }
+
+            layout.candBarWidth = barWidth;
+            contentWidth = std::max(contentWidth, barWidth);
         }
-
-        int barHeight =
-            std::max(kMacBarMinHeight, textHeight + kMacBarExtraHeight);
-        int contentEnd = x - kMacItemGap;
-        int barWidth = contentEnd + kMacBarPad;
-
-        for (auto &rect : layout.candRects) {
-            rect.y = y + kMacPillInset;
-            rect.h = barHeight - kMacPillInset * 2;
-        }
-
-        layout.candY = y;
-        layout.candH = barHeight;
-
-        if (view.hasNext) {
-            int dividerX = contentEnd + kMacChevronGap;
-            int chevronCenterX = dividerX + kMacChevronWidth / 2;
-            layout.nextRect =
-                RectI{dividerX, y + 4, kMacChevronWidth, barHeight - 8};
-            layout.hasNextRect = true;
-            barWidth = chevronCenterX + kMacChevronWidth / 2 + kMacBarPad;
-        }
-
-        layout.candBarWidth = barWidth;
-        contentWidth = std::max(contentWidth, barWidth);
     }
 
     layout.width = std::min(kMaxPanelWidth, contentWidth);
@@ -298,25 +344,49 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
             y += kRowGap;
         }
         layout.candY = y;
-        int x = kPanelPad;
-        int rowHeight = 0;
-        for (const auto &candidate : view.candidates) {
-            auto label = measureText(cr, theme.font, candidate.label);
-            auto text = measureText(cr, theme.font, candidate.text);
-            auto comment = measureText(cr, theme.font, candidate.comment);
-            int width = label.w + (candidate.label.empty() ? 0 : 4) +
-                        text.w + (candidate.comment.empty() ? 0 : 6) +
-                        comment.w;
-            int height = std::max({label.h, text.h, comment.h});
-            layout.candX.push_back(x);
-            layout.candRects.push_back(
-                RectI{x - 4, layout.candY, width + 8, height + 8});
-            rowHeight = std::max(rowHeight, height + 8);
-            x += width + kCandidateGap;
+        if (theme.verticalCandidates) {
+            layout.vertical = true;
+            int rowY = y;
+            int maxWidth = 0;
+            for (const auto &candidate : view.candidates) {
+                auto label = measureText(cr, theme.font, candidate.label);
+                auto text = measureText(cr, theme.font, candidate.text);
+                auto comment = measureText(cr, theme.font, candidate.comment);
+                int width = label.w + (candidate.label.empty() ? 0 : 4) +
+                            text.w + (candidate.comment.empty() ? 0 : 6) +
+                            comment.w;
+                int height = std::max({label.h, text.h, comment.h});
+                layout.candX.push_back(kPanelPad);
+                layout.candRects.push_back(RectI{kPanelPad - 4, rowY,
+                                                 width + 8, height + 8});
+                maxWidth = std::max(maxWidth, width);
+                rowY += height + 8 + kRowGap;
+            }
+            layout.candH = (rowY - kRowGap) - y;
+            contentWidth = std::max(contentWidth, maxWidth);
+            y = rowY - kRowGap;
+        } else {
+            int x = kPanelPad;
+            int rowHeight = 0;
+            for (const auto &candidate : view.candidates) {
+                auto label = measureText(cr, theme.font, candidate.label);
+                auto text = measureText(cr, theme.font, candidate.text);
+                auto comment = measureText(cr, theme.font, candidate.comment);
+                int width = label.w + (candidate.label.empty() ? 0 : 4) +
+                            text.w + (candidate.comment.empty() ? 0 : 6) +
+                            comment.w;
+                int height = std::max({label.h, text.h, comment.h});
+                layout.candX.push_back(x);
+                layout.candRects.push_back(
+                    RectI{x - 4, layout.candY, width + 8, height + 8});
+                rowHeight = std::max(rowHeight, height + 8);
+                x += width + kCandidateGap;
+            }
+            layout.candH = rowHeight;
+            contentWidth =
+                std::max(contentWidth, x - kPanelPad - kCandidateGap);
+            y += layout.candH;
         }
-        layout.candH = rowHeight;
-        contentWidth = std::max(contentWidth, x - kPanelPad - kCandidateGap);
-        y += layout.candH;
         hasRow = true;
     }
 
@@ -415,11 +485,17 @@ void paintMacPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
         divider.a *= theme.dark ? 0.16 : 0.12;
         setColor(cr, divider);
         cairo_set_line_width(cr, 1.0);
-        cairo_move_to(cr, r.x + 0.5, layout.candY + 10.5);
-        cairo_line_to(cr, r.x + 0.5, layout.candY + layout.candH - 10.5);
+        if (layout.vertical) {
+            cairo_move_to(cr, r.x, r.y + 0.5);
+            cairo_line_to(cr, r.x + r.w, r.y + 0.5);
+        } else {
+            cairo_move_to(cr, r.x + 0.5, layout.candY + 10.5);
+            cairo_line_to(cr, r.x + 0.5,
+                          layout.candY + layout.candH - 10.5);
+        }
         cairo_stroke(cr);
 
-        const double cx = r.x + kMacChevronWidth / 2.0;
+        const double cx = r.x + r.w / 2.0;
         const double cy = r.y + r.h / 2.0;
         Rgba chevron = theme.fg;
         chevron.a = theme.dark ? 0.72 : 0.62;

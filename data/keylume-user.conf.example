@@ -6,6 +6,9 @@
 # simple：原有矩形面板
 Style=macos
 
+# horizontal（默认） / vertical
+Orientation=horizontal
+
 # auto / light / dark
 Theme=auto
 
