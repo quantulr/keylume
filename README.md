@@ -9,6 +9,8 @@ Wayland 连接：
   负责跟随光标定位与屏幕边界翻转。
 - **状态胶囊**：通过 `zwlr_layer_shell_v1` 常驻屏幕角落，显示当前输入法标签，
   点击循环切换输入法。
+- **系统托盘**：复用 fcitx5 的 `notificationitem` addon，由 keylume 在 `resume()`
+  时启用，显示当前输入法图标、菜单与滚轮切换。
 - **渲染**：Cairo + Pango + `wl_shm`，不引入 Qt/GTK 运行时。
 
 > 当前是 **MVP 骨架**：已在 niri 26.04 + fcitx5 5.1.24 上验证 addon 加载、UI
@@ -34,7 +36,8 @@ niri 不向客户端暴露全局窗口/光标坐标，第三方进程无法可�
 - gcc / g++（C++20）、pkg-config
 - `wayland-scanner`（`wayland` 包）
 - `wayland-protocols`（提供系统 `xdg-shell.xml`，见下方说明）
-- fcitx5 开发头文件（Arch: `fcitx5` 包已包含）
+- fcitx5 开发头文件，包含 `Fcitx5ModuleWayland` 与
+  `Fcitx5ModuleNotificationItem`（Arch: `fcitx5` 包已包含）
 - 可选：cmake + ninja
 
 Arch 安装示例：
@@ -102,7 +105,9 @@ busctl --user call org.fcitx.Fcitx5 /controller \
 - addon 出现在 `GetAddons`，`CurrentUI` 切换为 `keylume`。
 - 日志依次出现 `attached to wayland display`、`wayland globals ready`、
   `status layer surface created`、`status layer configured 64x28`、
-  `input popup surface created`、`panel committed`。
+  `input popup surface created`、`panel committed`、`notification item enabled`。
+- 系统托盘注册成功：Noctalia 的 StatusNotifierWatcher 中出现 fcitx 的
+  `/StatusNotifierItem`，`IconName=qingjian`、tooltip 标题为“青简”。
 - 进程在测试期间保持存活，SIGTERM 后正常卸载 addon。
 - 测试结束后恢复 `classicui`，输入法恢复为 `qingjian`。
 - 候选行布局、选中高亮、标签/注音颜色由同一套 `computePanelLayout` /
@@ -185,6 +190,10 @@ busctl --user call org.fcitx.Fcitx5 /controller \
   指针事件；若不支持，仍可用键盘选词，滚轮翻页也可能不可用。
 - 状态胶囊是 `overlay` layer surface，会占据所配置角落的一小块区域并截获
   该区域的点击；不需要时可设 `ShowStatus=false`。
+- 托盘图标复用 fcitx5 的 `notificationitem`，显示输入法元数据中的
+  `Icon`（qingjian），不是胶囊里的“青”字；文字图标渲染原本依赖 classicui。
+  桌面环境需要提供 StatusNotifierWatcher/tray host，否则托盘不可见。
+- `notificationitem` 不可用时 keylume 仍正常加载，只会少一个托盘图标。
 - 依赖 fcitx5 内部接口（`waylandim` 的 `getInputMethodV2`），升级 fcitx5
   后需要重新核对并重新编译；详见 `docs/architecture.md`。
 

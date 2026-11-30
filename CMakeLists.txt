@@ -11,6 +11,7 @@ find_package(Fcitx5Core REQUIRED)
 find_package(Fcitx5Config REQUIRED)
 find_package(Fcitx5Utils REQUIRED)
 find_package(Fcitx5ModuleWayland REQUIRED)
+find_package(Fcitx5ModuleNotificationItem REQUIRED)
 find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(Cairo REQUIRED IMPORTED_TARGET cairo)
@@ -90,6 +91,7 @@ target_link_libraries(keylume PRIVATE
     Fcitx5::Config
     Fcitx5::Utils
     Fcitx5::Module::Wayland
+    Fcitx5::Module::NotificationItem
     PkgConfig::Cairo
     PkgConfig::Pango
     PkgConfig::WaylandClient

@@ -99,6 +99,19 @@
 - MVP 只在启动/`reloadConfig` 时读取，**不监听**变化。
 - `AccentColor` 可覆盖强调色；`Opacity` 控制背景 alpha。
 
+### 2.7 系统托盘
+
+- 不自行实现 StatusNotifierItem，复用 fcitx5 的 `notificationitem`，菜单、
+  点击切换、滚轮切换输入法的行为与 classicui 一致。
+- 延续 classicui 的约定：`resume()` 调用 `INotificationItem::enable()`，
+  `suspend()` 与析构调用 `disable()`。
+- 不能在 addon 构造函数中调用 `addonManager().addon(name, true)` 加载尚未
+  加载的 addon；AddonManager 会抛出 “loadAddons is not reentrant”。初始
+  addon 加载完成后的 `resume()` 是安全时机。
+- 托盘图标使用输入法元数据里的 `Icon=`（qingjian）；文字标签图标依赖
+  classicui 的 `labelIcon()`，keylume 模式下不可用，因此托盘显示图标而不是
+  “青”字。
+
 ## 3. 关键内部依赖与风险
 
 ### 3.1 `waylandim` 内部接口
@@ -167,6 +180,8 @@ focus / IM 切换
 
 - `scripts/build-dev.sh`：直接调用 g++，无需 CMake。
 - `CMakeLists.txt`：标准安装路径 `lib/fcitx5` + `share/fcitx5/addon`。
+- 托盘接口来自 `Fcitx5ModuleNotificationItem`：dev 脚本加入对应
+  `-I`，CMake 链接 `Fcitx5::Module::NotificationItem`。
 - 本地测试：`scripts/stage-dev.sh` +
   `FCITX_ADDON_DIRS` / `FCITX_DATA_DIRS`。
 - 日志：`FCITX_INFO/ERROR`，`fcitx5 -D` 前台输出。
@@ -182,7 +197,7 @@ focus / IM 切换
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | M0 | 接口调研、编译通过、addon 可被 dlopen | 完成 |
-| M1 | 候选窗 + 状态胶囊 + 点击/滚轮 + auto 主题 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
+| M1 | 候选窗 + 状态胶囊 + 系统托盘 + 点击/滚轮 + auto 主题 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
 | M2 | 分数缩放、多输出、垂直候选、aux 排版、实时主题、X11 后端 | 计划 |
 | M3 | 设置界面、Noctalia/Quickshell 集成、AUR 打包 | 计划 |
 

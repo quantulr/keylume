@@ -39,6 +39,7 @@ INCLUDES=(
     "-I$ROOT/src"
     "-I$PROTO"
     "-I/usr/include/Fcitx5/Module/fcitx-module/wayland"
+    "-I/usr/include/Fcitx5/Module/fcitx-module/notificationitem"
 )
 
 "$CC" -std=c11 -O2 -fPIC $CFLAGS "${INCLUDES[@]}" \

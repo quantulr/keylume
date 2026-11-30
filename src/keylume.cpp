@@ -20,6 +20,7 @@
 #include <fcitx/statusarea.h>
 #include <fcitx/text.h>
 
+#include "notificationitem_public.h"
 #include "waylandim_public.h"
 #include "zwp_input_method_v2.h"
 
@@ -102,7 +103,30 @@ KeylumeUI::KeylumeUI(fcitx::Instance *instance) : instance_(instance) {
     // 刷新；构造期间不访问 InputMethodManager，避免 addon 加载顺序问题。
 }
 
-KeylumeUI::~KeylumeUI() = default;
+KeylumeUI::~KeylumeUI() { setTrayIconEnabled(false); }
+
+void KeylumeUI::setTrayIconEnabled(bool enabled) {
+    if (trayIconEnabled_ == enabled) {
+        return;
+    }
+    auto *notificationItem =
+        instance_->addonManager().addon("notificationitem", enabled);
+    if (!notificationItem) {
+        if (enabled) {
+            FCITX_WARN()
+                << "keylume: notificationitem addon is not available";
+        }
+        return;
+    }
+    if (enabled) {
+        notificationItem->call<fcitx::INotificationItem::enable>();
+        FCITX_INFO() << "keylume: notification item enabled";
+    } else {
+        notificationItem->call<fcitx::INotificationItem::disable>();
+        FCITX_INFO() << "keylume: notification item disabled";
+    }
+    trayIconEnabled_ = enabled;
+}
 
 void KeylumeUI::update(fcitx::UserInterfaceComponent component,
                        fcitx::InputContext *inputContext) {
@@ -118,9 +142,17 @@ void KeylumeUI::update(fcitx::UserInterfaceComponent component,
     refreshPanel(inputContext);
 }
 
-void KeylumeUI::suspend() { hidePanel(); }
+void KeylumeUI::suspend() {
+    hidePanel();
+    setTrayIconEnabled(false);
+}
 
-void KeylumeUI::resume() { refreshStatus(); }
+void KeylumeUI::resume() {
+    // 与 classicui 一样在 resume 中启用托盘。此时 addon 加载已完成，
+    // 不会触发 AddonManager::loadAddons 的不可重入保护。
+    setTrayIconEnabled(true);
+    refreshStatus();
+}
 
 void KeylumeUI::reloadConfig() {
     config_ = loadConfig();

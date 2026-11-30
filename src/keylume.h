@@ -47,6 +47,7 @@ private:
     void refreshStatus();
     void refreshPanel(fcitx::InputContext *inputContext);
     void hidePanel();
+    void setTrayIconEnabled(bool enabled);
 
     PanelView buildView(fcitx::InputContext *inputContext) const;
     std::pair<std::string, bool>
@@ -74,6 +75,7 @@ private:
 
     std::string displayName_;
     bool attached_ = false;
+    bool trayIconEnabled_ = false;
 };
 
 } // namespace keylume
