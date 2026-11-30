@@ -9,7 +9,7 @@ license=('LGPL-2.1-or-later')
 depends=('fcitx5' 'cairo' 'pango' 'wayland' 'glib2' 'gtk4' 'libadwaita')
 makedepends=('pkgconf' 'wayland-protocols')
 source=("$pkgname-$pkgver.tar.gz")
-sha256sums=('3cdab9372fdf82f8558f5c4dc615672146e491b4eed104cea8894b43a3684d6b')
+sha256sums=('81568acfcab3931a151a112ca2a6e6718a62d17920fccf52105c170d53745578')
 
 build() {
   cd "$pkgname-$pkgver"
