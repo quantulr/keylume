@@ -30,12 +30,19 @@ struct CandidateView {
     bool selected = false;
 };
 
+// 引擎通过 CandidateList::layoutHint() 给出的本次候选排布要求。
+// 对应 fcitx5 的 CandidateLayoutHint；单独定义是为了让 panelview.h 不依赖
+// fcitx5 头文件，离线渲染测试也能复用。
+enum class LayoutHint { NotSet, Vertical, Horizontal };
+
 struct PanelView {
     std::string preedit;
     std::string auxUp;
     std::string auxDown;
     std::string overlay;
     std::vector<CandidateView> candidates;
+    // 只有 Vertical / Horizontal 时覆盖配置里的默认 Orientation。
+    LayoutHint layoutHint = LayoutHint::NotSet;
     bool hasPrev = false;
     bool hasNext = false;
 

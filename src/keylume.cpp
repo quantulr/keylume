@@ -238,6 +238,20 @@ PanelView KeylumeUI::buildView(fcitx::InputContext *inputContext) const {
         return view;
     }
 
+    // 与 classicui 一致：引擎（如青简）的 layoutHint 覆盖 UI 配置里的默认
+    // 排布，NotSet 时才使用 Orientation。
+    switch (candidateList->layoutHint()) {
+    case fcitx::CandidateLayoutHint::Vertical:
+        view.layoutHint = LayoutHint::Vertical;
+        break;
+    case fcitx::CandidateLayoutHint::Horizontal:
+        view.layoutHint = LayoutHint::Horizontal;
+        break;
+    case fcitx::CandidateLayoutHint::NotSet:
+        view.layoutHint = LayoutHint::NotSet;
+        break;
+    }
+
     for (int i = 0; i < candidateList->size(); ++i) {
         const auto &word = candidateList->candidate(i);
         if (word.isPlaceHolder()) {

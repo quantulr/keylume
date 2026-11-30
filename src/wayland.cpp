@@ -179,11 +179,25 @@ struct PanelLayout {
     bool vertical = false;
 };
 
+// 与 classicui 相同的优先级：引擎的 layoutHint 覆盖配置默认值。
+bool resolveVerticalCandidates(const PanelView &view, const Theme &theme) {
+    switch (view.layoutHint) {
+    case LayoutHint::Vertical:
+        return true;
+    case LayoutHint::Horizontal:
+        return false;
+    case LayoutHint::NotSet:
+        break;
+    }
+    return theme.verticalCandidates;
+}
+
 PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
                                   const Theme &theme) {
     PanelLayout layout;
     PangoFontDescription *labelDesc =
         makeScaledFont(theme.font, kMacLabelScale);
+    const bool verticalCandidates = resolveVerticalCandidates(view, theme);
     int contentWidth = 0;
     int y = 0;
 
@@ -199,7 +213,7 @@ PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
     }
 
     if (!view.candidates.empty()) {
-        if (theme.verticalCandidates) {
+        if (verticalCandidates) {
             layout.vertical = true;
             int textHeight = 0;
             int maxItemWidth = 0;
@@ -307,6 +321,7 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         return computeMacPanelLayout(cr, view, theme);
     }
     PanelLayout layout;
+    const bool verticalCandidates = resolveVerticalCandidates(view, theme);
     int y = kPanelPad;
     int contentWidth = 0;
     bool hasRow = false;
@@ -344,7 +359,7 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
             y += kRowGap;
         }
         layout.candY = y;
-        if (theme.verticalCandidates) {
+        if (verticalCandidates) {
             layout.vertical = true;
             int rowY = y;
             int maxWidth = 0;

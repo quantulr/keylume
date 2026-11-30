@@ -97,6 +97,11 @@
   数字用 0.76 倍字号和次级色；候选注释、aux 不参与布局。`hasNext` 时横向
   模式在右侧、纵向模式在底部绘制分隔线与 chevron，命中区域单独上报给指针
   处理器。候选栏与选中项共用同一个圆角半径。
+- 候选方向的优先级与 classicui 一致：`CandidateList::layoutHint()` 为
+  `Vertical` / `Horizontal` 时覆盖 `Orientation`，`NotSet` 时才用配置值。
+  `buildView()` 把 hint 复制到 `PanelView::layoutHint`，布局函数据此解析；
+  青简的 `layout` 配置由其 fcitx5 引擎转换成该 hint，因此无需读取青简的
+  `~/.config/qingjian/config.toml`。
 - `Style=simple`：原有矩形面板，保留 preedit、aux、注释与候选；同样支持
   横排与竖排。
 - 两种样式都按 `900px` 逻辑宽度裁剪。

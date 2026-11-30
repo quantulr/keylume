@@ -14,7 +14,7 @@ namespace keylume {
 struct Config {
     // macos（圆角矩形候选栏） / simple（原有矩形面板）
     std::string style = "macos";
-    // horizontal（默认） / vertical
+    // horizontal（默认） / vertical；引擎的 CandidateLayoutHint 优先于此值。
     std::string orientation = "horizontal";
     // auto / light / dark
     std::string theme = "auto";

@@ -149,6 +149,8 @@ fcitx5 -r -u keylume -D
 # macos（圆角矩形候选栏，默认） / simple（原有矩形面板）
 Style=macos
 # horizontal（默认，单行横排） / vertical（纵向列表）
+# 引擎通过 CandidateLayoutHint 指定排布时以引擎为准（青简的 layout 就是这样），
+# 这里只是引擎未指定时的默认值。
 Orientation=horizontal
 # auto / light / dark
 Theme=auto
@@ -171,8 +173,11 @@ WheelForPaging=true
 
 `Style=macos` 使用圆角矩形候选栏：`Orientation=horizontal` 时单行横排，
 `hasNext` 在右端显示分隔线和 chevron；`Orientation=vertical` 时候选纵向
-排列，翻页 chevron 位于底部。选中项为系统蓝圆角矩形、白字白数字，未选中
-候选使用小号灰数字；候选注释和 aux 不显示，预编辑交给 compositor 内联渲染。
+排列，翻页 chevron 位于底部。排布优先级与 classicui 相同：引擎通过
+`CandidateList::layoutHint()`（`CandidateLayoutHint`）指定方向时覆盖
+`Orientation`，只有 `NotSet` 才使用配置值；青简的横排/竖排设置由此生效。
+选中项为系统蓝圆角矩形、白字白数字，未选中候选使用小号灰数字；候选注释
+和 aux 不显示，预编辑交给 compositor 内联渲染。
 `Style=simple` 保留原有的矩形面板（preedit/aux/注释都画在面板里），同样支持
 `Orientation=vertical`。`macos` 样式使用纯色不透明背景，面板与选中项共用
 同一个 `CornerRadius`，不使用渐变或背景模糊。`Opacity` 仅对 `simple` 生效。
@@ -180,7 +185,9 @@ WheelForPaging=true
 `Theme=auto` 通过 `org.freedesktop.portal.Settings` 读取
 `org.freedesktop.appearance color-scheme`；读取失败时回退深色。
 
-修改配置后重启 fcitx5 生效（MVP 暂未监听配置变化）。
+修改 keylume 配置后重启 fcitx5 生效（MVP 暂未监听配置文件变化）。
+引擎给出的候选方向（如青简切换横竖排）不走配置文件，会在下一次候选列表
+更新时自动跟随，无需重启。
 
 ## 调试
 

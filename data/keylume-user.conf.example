@@ -7,6 +7,8 @@
 Style=macos
 
 # horizontal（默认） / vertical
+# 输入法引擎通过 CandidateLayoutHint 指定排布时（如青简的 layout）以引擎为准，
+# 这里只作为引擎未指定时的默认值。
 Orientation=horizontal
 
 # auto / light / dark
