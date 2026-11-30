@@ -55,6 +55,7 @@ constexpr int kMacBarPad = 6;
 constexpr int kMacItemPad = 8;
 constexpr int kMacItemGap = 6;
 constexpr int kMacLabelGap = 5;
+constexpr int kMacCommentGap = 6;
 constexpr int kMacBarMinHeight = 36;
 constexpr int kMacBarExtraHeight = 14;
 constexpr int kMacPillInset = 6;
@@ -64,6 +65,7 @@ constexpr int kMacOverlayPadY = 8;
 constexpr int kMacChevronGap = 8;
 constexpr int kMacChevronWidth = 22;
 constexpr double kMacLabelScale = 0.76;
+constexpr double kMacCommentScale = 0.82;
 
 struct TextSize {
     int w = 0;
@@ -197,6 +199,8 @@ PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
     PanelLayout layout;
     PangoFontDescription *labelDesc =
         makeScaledFont(theme.font, kMacLabelScale);
+    PangoFontDescription *commentDesc =
+        makeScaledFont(theme.font, kMacCommentScale);
     const bool verticalCandidates = resolveVerticalCandidates(view, theme);
     int contentWidth = 0;
     int y = 0;
@@ -220,10 +224,16 @@ PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
             for (const auto &candidate : view.candidates) {
                 auto label = measureText(cr, labelDesc, candidate.label);
                 auto text = measureText(cr, theme.font, candidate.text);
+                auto comment =
+                    measureText(cr, commentDesc, candidate.comment);
                 int itemWidth = label.w +
                                 (candidate.label.empty() ? 0 : kMacLabelGap) +
-                                text.w;
-                textHeight = std::max(textHeight, std::max(label.h, text.h));
+                                text.w +
+                                (candidate.comment.empty()
+                                     ? 0
+                                     : kMacCommentGap + comment.w);
+                textHeight = std::max(
+                    {textHeight, label.h, text.h, comment.h});
                 maxItemWidth = std::max(maxItemWidth, itemWidth);
             }
 
@@ -261,10 +271,16 @@ PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
             for (const auto &candidate : view.candidates) {
                 auto label = measureText(cr, labelDesc, candidate.label);
                 auto text = measureText(cr, theme.font, candidate.text);
+                auto comment =
+                    measureText(cr, commentDesc, candidate.comment);
                 int itemWidth = label.w +
                                 (candidate.label.empty() ? 0 : kMacLabelGap) +
-                                text.w;
-                textHeight = std::max(textHeight, std::max(label.h, text.h));
+                                text.w +
+                                (candidate.comment.empty()
+                                     ? 0
+                                     : kMacCommentGap + comment.w);
+                textHeight = std::max(
+                    {textHeight, label.h, text.h, comment.h});
                 layout.candX.push_back(x + kMacItemPad);
                 layout.candRects.push_back(
                     RectI{x, 0, itemWidth + kMacItemPad * 2, 0});
@@ -311,6 +327,7 @@ PanelLayout computeMacPanelLayout(cairo_t *cr, const PanelView &view,
         layout.hasNextRect = false;
     }
 
+    pango_font_description_free(commentDesc);
     pango_font_description_free(labelDesc);
     return layout;
 }
@@ -467,6 +484,8 @@ void paintMacPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
 
     PangoFontDescription *labelDesc =
         makeScaledFont(theme.font, kMacLabelScale);
+    PangoFontDescription *commentDesc =
+        makeScaledFont(theme.font, kMacCommentScale);
     for (size_t i = 0;
          i < view.candidates.size() && i < layout.candRects.size(); ++i) {
         const auto &candidate = view.candidates[i];
@@ -491,7 +510,18 @@ void paintMacPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
         }
         drawText(cr, theme.font, candidate.text, x,
                  rect.y + (rect.h - text.h) / 2.0, textColor);
+        x += text.w;
+        if (!candidate.comment.empty()) {
+            auto comment =
+                measureText(cr, commentDesc, candidate.comment);
+            Rgba commentColor =
+                candidate.selected ? Rgba{1.0, 1.0, 1.0, 0.82} : theme.sub;
+            drawText(cr, commentDesc, candidate.comment,
+                     x + kMacCommentGap,
+                     rect.y + (rect.h - comment.h) / 2.0, commentColor);
+        }
     }
+    pango_font_description_free(commentDesc);
     pango_font_description_free(labelDesc);
 
     if (layout.hasNextRect) {

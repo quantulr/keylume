@@ -177,7 +177,8 @@ WheelForPaging=true
 `CandidateList::layoutHint()`（`CandidateLayoutHint`）指定方向时覆盖
 `Orientation`，只有 `NotSet` 才使用配置值；青简的横排/竖排设置由此生效。
 选中项为系统蓝圆角矩形、白字白数字，未选中候选使用小号灰数字；候选注释
-和 aux 不显示，预编辑交给 compositor 内联渲染。
+（如青简的译文）以更小字号和次级色显示在候选词右侧，选中项使用半透明白色；
+aux 不显示，预编辑交给 compositor 内联渲染。
 `Style=simple` 保留原有的矩形面板（preedit/aux/注释都画在面板里），同样支持
 `Orientation=vertical`。`macos` 样式使用纯色不透明背景，面板与选中项共用
 同一个 `CornerRadius`，不使用渐变或背景模糊。`Opacity` 仅对 `simple` 生效。
@@ -215,8 +216,8 @@ busctl --user call org.fcitx.Fcitx5 /controller \
   毛玻璃或背景模糊。
 - 候选窗支持横排（默认）与竖排；`macos` 横向模式带右端 chevron 翻页，
   纵向模式带底部 chevron，`simple` 样式没有分页按钮；aux 多行排版在 M2。
-- `macos` 样式不渲染候选注释、aux 和面板内预编辑（preedit 由 compositor
-  内联显示）。
+- `macos` 样式不渲染 aux 和面板内预编辑（preedit 由 compositor 内联显示）；
+  候选注释会以较小字号显示，候选过长时可能超出 900px 面板宽度。
 - 没有 fcitx5-configtool 配置界面，需手改配置文件。
 - 候选窗的鼠标点击依赖 compositor 向 `zwp_input_popup_surface_v2` 发送
   指针事件；若不支持，仍可用键盘选词，滚轮翻页也可能不可用。

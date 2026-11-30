@@ -2,7 +2,7 @@
 # 修改后需要重启 fcitx5。
 
 # macos / simple
-# macos：单行圆角矩形候选栏（默认，候选注释/aux/面板内 preedit 不显示）
+# macos：单行圆角矩形候选栏（默认，候选注释显示，aux/面板内 preedit 不显示）
 # simple：原有矩形面板
 Style=macos
 
