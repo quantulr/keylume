@@ -119,8 +119,8 @@ busctl --user call org.fcitx.Fcitx5 /controller \
 - 进程在测试期间保持存活，SIGTERM 后正常卸载 addon。
 - 测试结束后恢复 `classicui`，输入法恢复为 `qingjian`。
 - 候选行布局、选中高亮、标签/注音颜色由同一套 `computePanelLayout` /
-  `paintPanel` 代码离线渲染为 PNG 检查（不是屏幕截图）；macOS 样式的深色、
-  浅色、overlay + 候选栏组合均已离线检查。
+  `paintPanel` 代码离线渲染为 PNG 检查（不是屏幕截图）；深色、浅色、
+  overlay + 候选栏组合均已离线检查。
 - `keylume-settings` 可在 niri 会话中启动，窗口构建无 GTK-CRITICAL。
   `saveConfig()` 的注释/未知键保留、`Layout` 别名和原子写入由离线测试覆盖。
 
@@ -155,8 +155,7 @@ fcitx5 -r -u keylume -D
 
 运行 `keylume-settings`（或从桌面环境的设置菜单打开 “keylume 设置”）。窗口包含：
 
-- 外观：样式、候选排布、主题、候选字体、状态字体、圆角半径、不透明度、
-  自定义强调色；
+- 外观：候选排布、主题、候选字体、状态字体、圆角半径、自定义强调色；
 - 状态指示器：显示开关、位置、宽度、高度、边距；
 - 交互：滚轮翻页；
 - 配置文件路径。
@@ -172,8 +171,6 @@ fcitx5 -r -u keylume -D
 手工编辑；保存后同样会被自动重载。
 
 ```ini
-# macos（圆角矩形候选栏，默认） / simple（原有矩形面板）
-Style=macos
 # horizontal（默认，单行横排） / vertical（纵向列表）
 # 引擎通过 CandidateLayoutHint 指定排布时以引擎为准（青简的 layout 就是这样），
 # 这里只是引擎未指定时的默认值。
@@ -183,8 +180,6 @@ Theme=auto
 Font=Noto Sans CJK SC 10
 StatusFont=Noto Sans CJK SC Bold 9
 AccentColor=#0A84FF
-# 只影响 simple 样式；macos 样式固定不透明
-Opacity=0.94
 CornerRadius=8
 
 ShowStatus=true
@@ -197,17 +192,15 @@ StatusMargin=12
 WheelForPaging=true
 ```
 
-`Style=macos` 使用圆角矩形候选栏：`Orientation=horizontal` 时单行横排，
+候选栏使用圆角矩形：`Orientation=horizontal` 时单行横排，
 `hasNext` 在右端显示分隔线和 chevron；`Orientation=vertical` 时候选纵向
 排列，翻页 chevron 位于底部。排布优先级与 classicui 相同：引擎通过
 `CandidateList::layoutHint()`（`CandidateLayoutHint`）指定方向时覆盖
 `Orientation`，只有 `NotSet` 才使用配置值；青简的横排/竖排设置由此生效。
 选中项为系统蓝圆角矩形、白字白数字，未选中候选使用小号灰数字；候选注释
 （如青简的译文）以更小字号和次级色显示在候选词右侧，选中项使用半透明白色；
-aux 不显示，预编辑交给 compositor 内联渲染。
-`Style=simple` 保留原有的矩形面板（preedit/aux/注释都画在面板里），同样支持
-`Orientation=vertical`。`macos` 样式使用纯色不透明背景，面板与选中项共用
-同一个 `CornerRadius`，不使用渐变或背景模糊。`Opacity` 仅对 `simple` 生效。
+aux 不显示，预编辑交给 compositor 内联渲染。背景为纯色不透明，面板与选中项
+共用同一个 `CornerRadius`，不使用渐变或背景模糊。
 
 `Theme=auto` 通过 `org.freedesktop.portal.Settings` 读取
 `org.freedesktop.appearance color-scheme`；读取失败时回退深色。同时监听 portal
@@ -239,11 +232,11 @@ busctl --user call org.fcitx.Fcitx5 /controller \
   不提供这两个全局时回退到整数 buffer scale。
 - 多输出不同缩放：面板在重建 surface 时使用最近一次 `preferred_scale`，
   随后由新 output 的事件纠正，首次绘制可能有极短过渡。
-- 无动画；macOS 样式使用纯色不透明背景与统一圆角的 1px 描边，不做渐变、
+- 无动画；面板使用纯色不透明背景与统一圆角的 1px 描边，不做渐变、
   毛玻璃或背景模糊。
-- 候选窗支持横排（默认）与竖排；`macos` 横向模式带右端 chevron 翻页，
-  纵向模式带底部 chevron，`simple` 样式没有分页按钮；aux 多行排版在 M2。
-- `macos` 样式不渲染 aux 和面板内预编辑（preedit 由 compositor 内联显示）；
+- 候选窗支持横排（默认）与竖排；横向模式带右端 chevron 翻页，
+  纵向模式带底部 chevron。
+- 面板不渲染 aux 和面板内预编辑（preedit 由 compositor 内联显示）；
   候选注释会以较小字号显示，候选过长时可能超出 900px 面板宽度。
 - 提供独立的 `keylume-settings`；尚未集成到 fcitx5-configtool。
 - 候选窗的鼠标点击依赖 compositor 向 `zwp_input_popup_surface_v2` 发送

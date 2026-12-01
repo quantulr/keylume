@@ -21,9 +21,6 @@ using keylume::Config;
 
 constexpr const char *kDefaultAccent = "#0A84FF";
 
-const char *const kStyleValues[] = {"macos", "simple", nullptr};
-const char *const kStyleLabels[] = {"macOS 圆角候选栏", "经典矩形面板", nullptr};
-
 const char *const kOrientationValues[] = {"horizontal", "vertical", nullptr};
 const char *const kOrientationLabels[] = {"横排", "竖排", nullptr};
 
@@ -40,7 +37,6 @@ struct SettingsState {
     GtkWidget *toastOverlay = nullptr;
     Config config;
 
-    GtkWidget *styleRow = nullptr;
     GtkWidget *orientationRow = nullptr;
     GtkWidget *themeRow = nullptr;
     GtkWidget *fontButton = nullptr;
@@ -48,7 +44,6 @@ struct SettingsState {
     GtkWidget *accentSwitch = nullptr;
     GtkWidget *accentRow = nullptr;
     GtkWidget *accentButton = nullptr;
-    GtkWidget *opacityRow = nullptr;
     GtkWidget *cornerRow = nullptr;
     GtkWidget *showStatusRow = nullptr;
     GtkWidget *positionRow = nullptr;
@@ -167,14 +162,6 @@ std::string rgbaToHex(const GdkRGBA *rgba) {
     return buffer;
 }
 
-void onStyleChanged(GObject *object, GParamSpec *, gpointer) {
-    guint selected = adw_combo_row_get_selected(ADW_COMBO_ROW(object));
-    gtk_widget_set_sensitive(
-        g_state.opacityRow,
-        selected != GTK_INVALID_LIST_POSITION &&
-            std::strcmp(kStyleValues[selected], "simple") == 0);
-}
-
 void onShowStatusChanged(GObject *object, GParamSpec *, gpointer) {
     bool active = adw_switch_row_get_active(ADW_SWITCH_ROW(object));
     for (GtkWidget *row :
@@ -209,15 +196,12 @@ void showError(const char *heading, const std::string &message) {
 void onSaveClicked(GtkButton *, gpointer) {
     Config config = g_state.config;
 
-    const std::string style =
-        selectedOption(g_state.styleRow, kStyleValues, "macos");
     const std::string orientation = selectedOption(
         g_state.orientationRow, kOrientationValues, "horizontal");
     const std::string theme =
         selectedOption(g_state.themeRow, kThemeValues, "auto");
     const std::string statusPosition = selectedOption(
         g_state.positionRow, kPositionValues, "bottom-right");
-    config.style = style;
     config.orientation = orientation;
     config.theme = theme;
     config.statusPosition = statusPosition;
@@ -248,8 +232,6 @@ void onSaveClicked(GtkButton *, gpointer) {
         config.accentColor.clear();
     }
 
-    config.opacity =
-        adw_spin_row_get_value(ADW_SPIN_ROW(g_state.opacityRow)) / 100.0;
     config.cornerRadius = static_cast<int>(
         std::lround(adw_spin_row_get_value(ADW_SPIN_ROW(g_state.cornerRow))));
     config.statusWidth = static_cast<int>(std::lround(
@@ -317,9 +299,6 @@ void activate(GtkApplication *app, gpointer) {
     adw_preferences_group_set_description(
         appearance, "候选栏由 keylume 直接绘制到 Wayland popup surface。");
 
-    g_state.styleRow = createComboRow(
-        "样式", "macOS 为单行圆角候选栏；经典为原有矩形面板。", kStyleLabels,
-        kStyleValues, config.style.c_str());
     g_state.orientationRow = createComboRow(
         "候选排布", "输入法引擎指定排布时（例如青简的 layout）以引擎为准。",
         kOrientationLabels, kOrientationValues, config.orientation.c_str());
@@ -333,9 +312,6 @@ void activate(GtkApplication *app, gpointer) {
         &g_state.statusFontButton);
     g_state.cornerRow = createSpinRow(
         "圆角半径", nullptr, 0, 40, 1, 0, config.cornerRadius);
-    g_state.opacityRow = createSpinRow(
-        "不透明度", "仅经典矩形面板生效；macOS 样式固定不透明。", 10, 100, 1,
-        0, config.opacity * 100.0);
 
     g_state.accentSwitch = createSwitchRow(
         "自定义强调色", "关闭时使用内置主题色。",
@@ -366,9 +342,8 @@ void activate(GtkApplication *app, gpointer) {
     adw_action_row_add_suffix(accentRow, accentBox);
 
     for (GtkWidget *row :
-         {g_state.styleRow, g_state.orientationRow, g_state.themeRow, fontRow,
-          statusFontRow, g_state.cornerRow, g_state.opacityRow,
-          g_state.accentSwitch, g_state.accentRow}) {
+         {g_state.orientationRow, g_state.themeRow, fontRow, statusFontRow,
+          g_state.cornerRow, g_state.accentSwitch, g_state.accentRow}) {
         adw_preferences_group_add(appearance, row);
     }
     adw_preferences_page_add(preferences, appearance);
@@ -416,13 +391,10 @@ void activate(GtkApplication *app, gpointer) {
     adw_preferences_group_add(about, GTK_WIDGET(configRow));
     adw_preferences_page_add(preferences, about);
 
-    g_signal_connect(g_state.styleRow, "notify::selected",
-                     G_CALLBACK(onStyleChanged), nullptr);
     g_signal_connect(g_state.showStatusRow, "notify::active",
                      G_CALLBACK(onShowStatusChanged), nullptr);
     g_signal_connect(g_state.accentSwitch, "notify::active",
                      G_CALLBACK(onAccentSwitchChanged), nullptr);
-    onStyleChanged(G_OBJECT(g_state.styleRow), nullptr, nullptr);
     onShowStatusChanged(G_OBJECT(g_state.showStatusRow), nullptr, nullptr);
     gtk_widget_set_visible(g_state.accentRow, !config.accentColor.empty());
 

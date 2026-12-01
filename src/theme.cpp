@@ -133,40 +133,21 @@ Theme buildTheme(const Config &config, std::optional<bool> darkOverride) {
         dark = darkOverride.value_or(systemPrefersDark());
     }
     theme.dark = dark;
-    theme.macosStyle = config.style != "simple";
     theme.verticalCandidates = config.orientation == "vertical";
 
-    if (theme.macosStyle) {
-        // macOS 风格：纯色不透明背景、统一圆角与 1px 描边。
-        if (dark) {
-            theme.bg = Rgba{0.110, 0.110, 0.118, 1.0};
-            theme.fg = Rgba{0.961, 0.961, 0.969, 1.0};
-            theme.sub = Rgba{0.596, 0.596, 0.616, 1.0};
-            theme.accent = Rgba{0.039, 0.518, 1.000, 1.0};
-            theme.highlight = theme.accent;
-            theme.border = Rgba{0.235, 0.235, 0.255, 1.0};
-        } else {
-            theme.bg = Rgba{0.961, 0.961, 0.969, 1.0};
-            theme.fg = Rgba{0.114, 0.114, 0.122, 1.0};
-            theme.sub = Rgba{0.431, 0.431, 0.451, 1.0};
-            theme.accent = Rgba{0.039, 0.518, 1.000, 1.0};
-            theme.highlight = theme.accent;
-            theme.border = Rgba{0.865, 0.865, 0.871, 1.0};
-        }
-    } else if (dark) {
-        theme.bg = Rgba{0.090, 0.098, 0.128, config.opacity};
-        theme.fg = Rgba{0.906, 0.918, 0.949, 1.0};
-        theme.sub = Rgba{0.541, 0.573, 0.663, 1.0};
-        theme.accent = Rgba{0.510, 0.667, 1.000, 1.0};
-        theme.highlight = Rgba{0.149, 0.173, 0.251, 0.96};
-        theme.border = Rgba{1.0, 1.0, 1.0, 0.09};
+    // 纯色不透明背景、统一圆角与 1px 描边。
+    if (dark) {
+        theme.bg = Rgba{0.110, 0.110, 0.118, 1.0};
+        theme.fg = Rgba{0.961, 0.961, 0.969, 1.0};
+        theme.sub = Rgba{0.596, 0.596, 0.616, 1.0};
+        theme.accent = Rgba{0.039, 0.518, 1.000, 1.0};
+        theme.border = Rgba{0.235, 0.235, 0.255, 1.0};
     } else {
-        theme.bg = Rgba{1.0, 1.0, 1.0, config.opacity};
-        theme.fg = Rgba{0.122, 0.141, 0.188, 1.0};
-        theme.sub = Rgba{0.420, 0.447, 0.502, 1.0};
-        theme.accent = Rgba{0.231, 0.510, 0.965, 1.0};
-        theme.highlight = Rgba{0.902, 0.937, 0.988, 0.96};
-        theme.border = Rgba{0.0, 0.0, 0.0, 0.08};
+        theme.bg = Rgba{0.961, 0.961, 0.969, 1.0};
+        theme.fg = Rgba{0.114, 0.114, 0.122, 1.0};
+        theme.sub = Rgba{0.431, 0.431, 0.451, 1.0};
+        theme.accent = Rgba{0.039, 0.518, 1.000, 1.0};
+        theme.border = Rgba{0.865, 0.865, 0.871, 1.0};
     }
 
     if (!config.accentColor.empty()) {

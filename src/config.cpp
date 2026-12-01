@@ -8,9 +8,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iomanip>
-#include <locale>
-#include <sstream>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -35,14 +32,6 @@ std::string toLower(std::string s) {
 int toInt(const std::string &s, int fallback) {
     try {
         return std::stoi(s);
-    } catch (...) {
-        return fallback;
-    }
-}
-
-double toDouble(const std::string &s, double fallback) {
-    try {
-        return std::stod(s);
     } catch (...) {
         return fallback;
     }
@@ -94,12 +83,7 @@ Config loadConfig() {
         }
         auto key = toLower(trim(line.substr(0, pos)));
         auto value = trim(line.substr(pos + 1));
-        if (key == "style") {
-            auto v = toLower(value);
-            if (v == "macos" || v == "mac" || v == "simple") {
-                config.style = v == "simple" ? "simple" : "macos";
-            }
-        } else if (key == "orientation" || key == "layout") {
+        if (key == "orientation" || key == "layout") {
             auto v = toLower(value);
             if (v == "vertical" || v == "v") {
                 config.orientation = "vertical";
@@ -121,8 +105,6 @@ Config loadConfig() {
             }
         } else if (key == "accentcolor") {
             config.accentColor = value;
-        } else if (key == "opacity") {
-            config.opacity = std::clamp(toDouble(value, config.opacity), 0.1, 1.0);
         } else if (key == "cornerradius") {
             config.cornerRadius = std::clamp(toInt(value, config.cornerRadius), 0, 40);
         } else if (key == "statuswidth") {
@@ -148,13 +130,6 @@ Config loadConfig() {
 
 namespace {
 
-std::string formatOpacity(double value) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << std::fixed << std::setprecision(2) << value;
-    return out.str();
-}
-
 std::string boolValue(bool value) {
     return value ? "true" : "false";
 }
@@ -176,13 +151,11 @@ bool saveConfig(const Config &config, std::string *error) {
     };
 
     std::vector<Field> fields = {
-        {"Style", config.style},
         {"Orientation", config.orientation},
         {"Theme", config.theme},
         {"Font", config.font},
         {"StatusFont", config.statusFont},
         {"AccentColor", config.accentColor},
-        {"Opacity", formatOpacity(config.opacity)},
         {"CornerRadius", std::to_string(config.cornerRadius)},
         {"StatusWidth", std::to_string(config.statusWidth)},
         {"StatusHeight", std::to_string(config.statusHeight)},

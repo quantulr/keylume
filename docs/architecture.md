@@ -60,7 +60,7 @@
      compositor 处理。
 4. 输入上下文变化（指针或 fabric）时销毁并重建 popup surface；隐藏时先销毁
    `zwp_input_popup_surface_v2` 再销毁 `wl_surface`（协议要求）。
-5. 布局在创建 popup surface 之前完成。`Style=macos` 只渲染候选栏与 overlay；
+5. 布局在创建 popup surface 之前完成。面板只渲染候选栏与 overlay；
    仅含 preedit/aux 的输入面板直接隐藏，预编辑交给 compositor 的
    `text-input` 内联渲染。
 
@@ -92,7 +92,7 @@
 - Pango 负责字体与中文回退。默认字体 `Noto Sans CJK SC 10`。
 - Buffer 池：每个 surface 最多 4 个 shm buffer，`wl_buffer.release` 事件
   标记空闲；全部忙时跳帧。
-- `Style=macos`（默认）：圆角矩形候选栏。`Orientation=horizontal` 时单行
+- 候选栏为圆角矩形。`Orientation=horizontal` 时单行
   横排，`vertical` 时纵向列表；选中项为强调色圆角矩形 + 白字，未选中候选的
   数字用 0.76 倍字号和次级色；候选注释（如青简译文）用 0.82 倍字号显示在
   候选词右侧，选中项使用半透明白色；aux 不参与布局。`hasNext` 时横向
@@ -103,18 +103,16 @@
   `buildView()` 把 hint 复制到 `PanelView::layoutHint`，布局函数据此解析；
   青简的 `layout` 配置由其 fcitx5 引擎转换成该 hint，因此无需读取青简的
   `~/.config/qingjian/config.toml`。
-- `Style=simple`：原有矩形面板，保留 preedit、aux、注释与候选；同样支持
-  横排与竖排。
-- 两种样式都按 `900px` 逻辑宽度裁剪。
-- 背景、选中高亮与边框由同一套 cairo 绘制；macOS 样式使用纯色不透明背景与
-  1px 描边，不使用渐变，也不做背景模糊；`Opacity` 仅作用于 `simple`。
+- 候选栏按 `900px` 逻辑宽度裁剪。
+- 背景、选中高亮与边框由同一套 cairo 绘制；使用纯色不透明背景与 1px 描边，
+  不使用渐变，也不做背景模糊。
 
 ### 2.5 输入与交互
 
 - 候选窗是普通 `wl_surface`，接收 `wl_pointer` enter/motion/button/axis。
 - 左键命中候选矩形 → 遍历 `CandidateList`（跳过 placeholder）→
   `CandidateWord::select(ic)`。
-- macOS 样式 chevron 命中（横向右侧 / 纵向底部）→
+- chevron 命中（横向右侧 / 纵向底部）→
   `PageableCandidateList::next()`。
 - 滚轮：累计 `wl_fixed` 值，±10 触发一次 `PageableCandidateList::next/prev`；
   `WheelForPaging=false` 时忽略滚轮事件，chevron 点击仍可翻页。
@@ -128,10 +126,9 @@
 - 启动/`reloadConfig` 时读取一次；同时 `PortalThemeWatcher` 通过
   `fcitx::dbus::Bus` 订阅 `SettingChanged`，系统切换深浅色时立即重建主题并
   重绘，无需重启。portal 返回的嵌套 variant 会循环解包。
-- `AccentColor` 可覆盖强调色；`Opacity` 控制 `simple` 样式的背景 alpha，
-  `macos` 样式固定不透明。
-- `Style=macos / simple` 在 `buildTheme()` 中切换调色板与渲染分支；macOS
-  深色使用 `#1C1C1E` 基底与 `#0A84FF` 强调色，浅色使用 `#F5F5F7` 基底。
+- `AccentColor` 可覆盖强调色。
+- `buildTheme()` 根据深浅色选择调色板：深色使用 `#1C1C1E` 基底与 `#0A84FF`
+  强调色，浅色使用 `#F5F5F7` 基底。
 
 ### 2.7 系统托盘
 
@@ -150,9 +147,8 @@
 
 - `src/settings.cpp` 编译为独立的 `keylume-settings`，使用 GTK4 + libadwaita，
   链接 `src/config.cpp`；addon 本身不链接 GTK。
-- 设置项覆盖 `Config` 的全部字段：样式、排布、主题、字体、强调色、圆角、
-  不透明度、状态指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，
-  由主题决定。
+- 设置项覆盖 `Config` 的全部字段：排布、主题、字体、强调色、圆角、状态
+  指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，由主题决定。
 - `saveConfig()` 逐行解析现有文件，只替换已知键（大小写不敏感，兼容
   `Layout` 别名），保留注释、未知键和其余格式；缺失键追加到文件末尾。写入
   同目录临时文件后 `rename()`，并尽量保留原文件权限，避免 addon 读到半截
@@ -253,7 +249,7 @@ focus / IM 切换
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | M0 | 接口调研、编译通过、addon 可被 dlopen | 完成 |
-| M1 | 候选窗 + 状态指示器 + 系统托盘 + 点击/滚轮 + auto 主题 + macOS 圆角样式 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
+| M1 | 候选窗 + 状态指示器 + 系统托盘 + 点击/滚轮 + auto 主题 + 圆角候选栏 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
 | M2 | 多输出精细定位、aux 排版、实时主题、X11 后端 | 计划 |
 | M3 | 设置界面（基础版完成）、Noctalia/Quickshell 集成、AUR 打包 | 进行中 |
 
