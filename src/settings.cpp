@@ -34,10 +34,27 @@ const char *const kPositionValues[] = {"bottom-right", "top-right",
                                        "bottom-left", "top-left", nullptr};
 const char *const kPositionLabels[] = {"右下", "右上", "左下", "左上", nullptr};
 
+struct SectionInfo {
+    const char *name;
+    const char *title;
+    const char *iconName;
+};
+
+constexpr SectionInfo kSections[] = {
+    {"candidates", "候选栏", "applications-graphics-symbolic"},
+    {"status", "状态指示器", "video-display-symbolic"},
+    {"interaction", "交互", "input-mouse-symbolic"},
+    {"config", "配置文件", "document-properties-symbolic"},
+};
+
 struct SettingsState {
     GtkApplication *app = nullptr;
     GtkWidget *window = nullptr;
     GtkWidget *toastOverlay = nullptr;
+    AdwNavigationSplitView *splitView = nullptr;
+    AdwNavigationPage *contentPage = nullptr;
+    GtkStack *contentStack = nullptr;
+    AdwWindowTitle *contentTitle = nullptr;
     Config config;
 
     GtkWidget *styleRow = nullptr;
@@ -188,6 +205,25 @@ void onAccentReset(GtkButton *, gpointer) {
     adw_switch_row_set_active(ADW_SWITCH_ROW(g_state.accentSwitch), FALSE);
 }
 
+void selectSection(guint index) {
+    if (index >= G_N_ELEMENTS(kSections)) {
+        return;
+    }
+    gtk_stack_set_visible_child_name(g_state.contentStack,
+                                     kSections[index].name);
+    adw_navigation_page_set_title(g_state.contentPage, kSections[index].title);
+    adw_window_title_set_title(g_state.contentTitle, kSections[index].title);
+}
+
+void onSidebarSelectionChanged(GObject *object, GParamSpec *, gpointer) {
+    selectSection(adw_sidebar_get_selected(ADW_SIDEBAR(object)));
+}
+
+void onSidebarActivated(AdwSidebar *, guint index, gpointer) {
+    selectSection(index);
+    adw_navigation_split_view_set_show_content(g_state.splitView, TRUE);
+}
+
 void showError(const char *heading, const std::string &message) {
     AdwDialog *dialog =
         adw_alert_dialog_new(heading, message.empty() ? nullptr
@@ -283,26 +319,62 @@ void activate(GtkApplication *app, gpointer) {
     GtkWidget *window = adw_application_window_new(app);
     g_state.window = window;
     gtk_window_set_title(GTK_WINDOW(window), "keylume 设置");
-    gtk_window_set_default_size(GTK_WINDOW(window), 560, 780);
+    gtk_window_set_default_size(GTK_WINDOW(window), 860, 760);
     g_signal_connect(window, "destroy", G_CALLBACK(onWindowDestroy), nullptr);
 
-    AdwToolbarView *toolbar = ADW_TOOLBAR_VIEW(adw_toolbar_view_new());
-    GtkWidget *headerBar = adw_header_bar_new();
+    AdwNavigationSplitView *split =
+        ADW_NAVIGATION_SPLIT_VIEW(adw_navigation_split_view_new());
+    g_state.splitView = split;
+    adw_navigation_split_view_set_min_sidebar_width(split, 220);
+    adw_navigation_split_view_set_max_sidebar_width(split, 260);
+    adw_navigation_split_view_set_show_content(split, FALSE);
+
+    GtkWidget *sidebarToolbar = adw_toolbar_view_new();
+    GtkWidget *sidebarHeader = adw_header_bar_new();
     adw_header_bar_set_title_widget(
-        ADW_HEADER_BAR(headerBar),
-        adw_window_title_new("keylume 设置", "候选栏与状态指示器"));
+        ADW_HEADER_BAR(sidebarHeader),
+        adw_window_title_new("keylume 设置", nullptr));
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(sidebarToolbar),
+                                 sidebarHeader);
+
+    AdwSidebar *sidebar = ADW_SIDEBAR(adw_sidebar_new());
+    AdwSidebarSection *section = adw_sidebar_section_new();
+    for (const auto &info : kSections) {
+        AdwSidebarItem *item = adw_sidebar_item_new(info.title);
+        adw_sidebar_item_set_icon_name(item, info.iconName);
+        adw_sidebar_section_append(section, item);
+    }
+    adw_sidebar_append(sidebar, section);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(sidebarToolbar),
+                                 GTK_WIDGET(sidebar));
+    adw_navigation_split_view_set_sidebar(
+        split, adw_navigation_page_new(sidebarToolbar, "keylume 设置"));
+
+    GtkWidget *contentToolbar = adw_toolbar_view_new();
+    GtkWidget *contentHeader = adw_header_bar_new();
+    g_state.contentTitle =
+        ADW_WINDOW_TITLE(adw_window_title_new(kSections[0].title, nullptr));
+    adw_header_bar_set_title_widget(ADW_HEADER_BAR(contentHeader),
+                                    GTK_WIDGET(g_state.contentTitle));
     GtkWidget *saveButton = gtk_button_new_with_label("保存");
     gtk_widget_add_css_class(saveButton, "suggested-action");
     g_signal_connect(saveButton, "clicked", G_CALLBACK(onSaveClicked), nullptr);
-    adw_header_bar_pack_end(ADW_HEADER_BAR(headerBar), saveButton);
-    adw_toolbar_view_add_top_bar(toolbar, headerBar);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(contentHeader), saveButton);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(contentToolbar),
+                                 contentHeader);
 
-    GtkWidget *page = adw_preferences_page_new();
-    AdwPreferencesPage *preferences = ADW_PREFERENCES_PAGE(page);
+    GtkWidget *stack = gtk_stack_new();
+    g_state.contentStack = GTK_STACK(stack);
+    gtk_stack_set_transition_type(GTK_STACK(stack),
+                                  GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+    gtk_stack_set_transition_duration(GTK_STACK(stack), 150);
+
+    AdwPreferencesPage *candidatesPage =
+        ADW_PREFERENCES_PAGE(adw_preferences_page_new());
 
     AdwPreferencesGroup *appearance = ADW_PREFERENCES_GROUP(
         adw_preferences_group_new());
-    adw_preferences_group_set_title(appearance, "界面");
+    adw_preferences_group_set_title(appearance, "候选栏");
     adw_preferences_group_set_description(
         appearance, "候选栏由 keylume 直接绘制到 Wayland popup surface。");
 
@@ -318,9 +390,6 @@ void activate(GtkApplication *app, gpointer) {
     GtkWidget *fontRow = createFontRow(
         "候选字体", "用于候选词与注释，例如 Noto Sans CJK SC 10。",
         config.font.c_str(), &g_state.fontButton);
-    GtkWidget *statusFontRow = createFontRow(
-        "状态字体", "用于屏幕角落的状态指示器。", config.statusFont.c_str(),
-        &g_state.statusFontButton);
     g_state.cornerRow = createSpinRow(
         "圆角半径", nullptr, 0, 40, 1, 0, config.cornerRadius);
 
@@ -354,12 +423,15 @@ void activate(GtkApplication *app, gpointer) {
 
     for (GtkWidget *row :
          {g_state.styleRow, g_state.orientationRow, g_state.themeRow, fontRow,
-          statusFontRow, g_state.cornerRow, g_state.accentSwitch,
-          g_state.accentRow}) {
+          g_state.cornerRow, g_state.accentSwitch, g_state.accentRow}) {
         adw_preferences_group_add(appearance, row);
     }
-    adw_preferences_page_add(preferences, appearance);
+    adw_preferences_page_add(candidatesPage, appearance);
+    gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(candidatesPage),
+                        kSections[0].name);
 
+    AdwPreferencesPage *statusPage =
+        ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *status = ADW_PREFERENCES_GROUP(
         adw_preferences_group_new());
     adw_preferences_group_set_title(status, "状态指示器");
@@ -377,22 +449,33 @@ void activate(GtkApplication *app, gpointer) {
         createSpinRow("高度", nullptr, 16, 80, 1, 0, config.statusHeight);
     g_state.statusMarginRow =
         createSpinRow("边距", nullptr, 0, 200, 1, 0, config.statusMargin);
+    GtkWidget *statusFontRow = createFontRow(
+        "状态字体", "用于屏幕角落的状态指示器。", config.statusFont.c_str(),
+        &g_state.statusFontButton);
 
     for (GtkWidget *row :
          {g_state.showStatusRow, g_state.positionRow, g_state.statusWidthRow,
-          g_state.statusHeightRow, g_state.statusMarginRow}) {
+          g_state.statusHeightRow, g_state.statusMarginRow, statusFontRow}) {
         adw_preferences_group_add(status, row);
     }
-    adw_preferences_page_add(preferences, status);
+    adw_preferences_page_add(statusPage, status);
+    gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(statusPage),
+                        kSections[1].name);
 
+    AdwPreferencesPage *interactionPage =
+        ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *interaction = ADW_PREFERENCES_GROUP(
         adw_preferences_group_new());
     adw_preferences_group_set_title(interaction, "交互");
     g_state.wheelRow = createSwitchRow(
         "滚轮翻页", "在候选窗上滚动滚轮时前后翻页。", config.wheelForPaging);
     adw_preferences_group_add(interaction, g_state.wheelRow);
-    adw_preferences_page_add(preferences, interaction);
+    adw_preferences_page_add(interactionPage, interaction);
+    gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(interactionPage),
+                        kSections[2].name);
 
+    AdwPreferencesPage *configPage =
+        ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     AdwPreferencesGroup *about = ADW_PREFERENCES_GROUP(
         adw_preferences_group_new());
     adw_preferences_group_set_title(about, "配置文件");
@@ -401,7 +484,9 @@ void activate(GtkApplication *app, gpointer) {
     adw_action_row_set_subtitle(configRow, keylume::configPath().c_str());
     adw_action_row_set_subtitle_selectable(configRow, TRUE);
     adw_preferences_group_add(about, GTK_WIDGET(configRow));
-    adw_preferences_page_add(preferences, about);
+    adw_preferences_page_add(configPage, about);
+    gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(configPage),
+                        kSections[3].name);
 
     g_signal_connect(g_state.showStatusRow, "notify::active",
                      G_CALLBACK(onShowStatusChanged), nullptr);
@@ -411,10 +496,30 @@ void activate(GtkApplication *app, gpointer) {
     gtk_widget_set_visible(g_state.accentRow, !config.accentColor.empty());
 
     g_state.toastOverlay = adw_toast_overlay_new();
-    adw_toast_overlay_set_child(ADW_TOAST_OVERLAY(g_state.toastOverlay), page);
-    adw_toolbar_view_set_content(toolbar, g_state.toastOverlay);
+    adw_toast_overlay_set_child(ADW_TOAST_OVERLAY(g_state.toastOverlay), stack);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(contentToolbar),
+                                 g_state.toastOverlay);
+
+    g_state.contentPage =
+        adw_navigation_page_new(contentToolbar, kSections[0].title);
+    adw_navigation_split_view_set_content(split, g_state.contentPage);
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(window),
-                                       GTK_WIDGET(toolbar));
+                                       GTK_WIDGET(split));
+
+    AdwBreakpoint *breakpoint = adw_breakpoint_new(
+        adw_breakpoint_condition_parse("max-width: 640sp"));
+    adw_breakpoint_add_setters(breakpoint, G_OBJECT(split), "collapsed", TRUE,
+                               G_OBJECT(sidebar), "mode",
+                               ADW_SIDEBAR_MODE_PAGE, NULL);
+    adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window),
+                                          breakpoint);
+
+    g_signal_connect(sidebar, "notify::selected",
+                     G_CALLBACK(onSidebarSelectionChanged), nullptr);
+    g_signal_connect(sidebar, "activated", G_CALLBACK(onSidebarActivated),
+                     nullptr);
+    adw_sidebar_set_selected(sidebar, 0);
+
     gtk_window_present(GTK_WINDOW(window));
 }
 

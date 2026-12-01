@@ -150,6 +150,9 @@
 
 - `src/settings.cpp` 编译为独立的 `keylume-settings`，使用 GTK4 + libadwaita，
   链接 `src/config.cpp`；addon 本身不链接 GTK。
+- 窗口使用 `AdwNavigationSplitView` + `AdwSidebar`（libadwaita ≥ 1.9）
+  的侧边栏布局，每个分区对应一个 `AdwPreferencesPage`；`AdwBreakpoint`
+  在窗口宽度低于 640sp 时折叠为导航页，并把侧边栏切换为 page 模式。
 - 设置项覆盖 `Config` 的全部字段：主题、排布、外观、字体、强调色、圆角、
   状态指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，由主题与
   外观决定。
