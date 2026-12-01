@@ -105,7 +105,8 @@
   `buildView()` 把 hint 复制到 `PanelView::layoutHint`，布局函数据此解析；
   青简的 `layout` 配置由其 fcitx5 引擎转换成该 hint，因此无需读取青简的
   `~/.config/qingjian/config.toml`。
-- 候选栏按 `900px` 逻辑宽度裁剪。
+- 候选栏宽度随内容自然增长，不设固定宽度上限；超出屏幕边界时由 compositor
+  负责裁剪。
 - 背景、选中高亮与边框由同一套 cairo 绘制；使用纯色不透明背景与 1px 描边，
   不使用渐变，也不做背景模糊。
 

@@ -250,7 +250,7 @@ busctl --user call org.fcitx.Fcitx5 /controller \
 - 候选窗支持横排（默认）与竖排；候选栏不绘制展开/翻页按钮，翻页使用
   引擎的翻页键或候选栏上的滚轮。候选窗不是键盘焦点，不拦截键盘。
 - 面板不渲染 aux 和面板内预编辑（preedit 由 compositor 内联显示）；
-  候选注释会以较小字号显示，候选过长时可能超出 900px 面板宽度。
+  候选注释会以较小字号显示。候选栏宽度随内容自然增长，不做固定宽度裁剪。
 - 提供独立的 `keylume-settings`；尚未集成到 fcitx5-configtool。
 - 候选窗的鼠标点击依赖 compositor 向 `zwp_input_popup_surface_v2` 发送
   指针事件；若不支持，仍可用键盘选词，滚轮翻页也可能不可用。

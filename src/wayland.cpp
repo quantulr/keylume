@@ -45,7 +45,6 @@ namespace keylume {
 namespace {
 
 constexpr int kStatusBufferScale = 2;
-constexpr int kMaxPanelWidth = 900;
 
 struct PanelMetrics {
     int barPad;
@@ -235,8 +234,7 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         layout.overlayY = 0;
         layout.overlayH =
             std::max(m.barMinHeight, overlay.h + m.overlayPadY * 2);
-        layout.overlayWidth =
-            std::min(kMaxPanelWidth, overlay.w + m.overlayPadX * 2);
+        layout.overlayWidth = overlay.w + m.overlayPadX * 2;
         contentWidth = std::max(contentWidth, layout.overlayWidth);
         y = layout.overlayH + m.rowGap;
     }
@@ -319,10 +317,9 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         }
     }
 
-    layout.width = std::min(kMaxPanelWidth, contentWidth);
+    layout.width = contentWidth;
     if (layout.candY >= 0) {
         layout.height = layout.candY + layout.candH;
-        layout.candBarWidth = std::min(layout.candBarWidth, layout.width);
     } else if (layout.overlayY >= 0) {
         layout.height = layout.overlayY + layout.overlayH;
     }
