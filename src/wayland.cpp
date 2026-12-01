@@ -45,8 +45,8 @@ namespace keylume {
 namespace {
 
 constexpr int kStatusBufferScale = 2;
-// 候选栏最大逻辑宽度：容纳一页 9 个带注释候选，同时限制异常超宽 buffer。
-constexpr int kMaxPanelWidth = 1600;
+// 候选栏最大逻辑宽度。
+constexpr int kMaxPanelWidth = 900;
 
 struct PanelMetrics {
     int barPad;
