@@ -159,7 +159,7 @@ fcitx5 -r -u keylume -D
 
 - 外观：样式、候选排布、主题、候选字体、状态字体、圆角半径、自定义强调色；
 - 状态指示器：显示开关、位置、宽度、高度、边距；
-- 交互：滚轮翻页；
+- 交互：滚轮翻页、横排右端展开更多候选；
 - 配置文件路径。
 
 点「保存」后，`saveConfig()` 只更新已知键，保留文件中的注释和未知键，并通过
@@ -198,8 +198,9 @@ WheelForPaging=true
 ```
 
 候选栏使用圆角矩形：`Orientation=horizontal` 时单行横排，
-`hasNext` 在右端显示分隔线和 chevron；`Orientation=vertical` 时候选纵向
-排列，翻页 chevron 位于底部。排布优先级与 classicui 相同：引擎通过
+`hasNext` 时在最右侧显示「展开更多候选」按钮，点击切换到下一页；
+`Orientation=vertical` 时候选纵向排列，不显示该按钮（滚轮仍可翻页）。排布
+优先级与 classicui 相同：引擎通过
 `CandidateList::layoutHint()`（`CandidateLayoutHint`）指定方向时覆盖
 `Orientation`，只有 `NotSet` 才使用配置值；青简的横排/竖排设置由此生效。
 两种样式共享排布与交互：
@@ -208,7 +209,7 @@ WheelForPaging=true
   未选中候选使用小号灰数字。
 - `Style=wechat`：微信输入法风格。浅色主题为纯白背景，深色主题为深灰背景，
   强调色默认微信绿 `#07C160`；选中项为绿色胶囊、白字白数字，候选编号字号
-  略大、候选间距更宽，翻页 chevron 不画分隔线。
+  略大、候选间距更宽，横排展开按钮不画分隔线。
 
 候选注释（如青简的译文）以更小字号和次级色显示在候选词右侧，选中项使用
 半透明白色；aux 不显示，预编辑交给 compositor 内联渲染。背景为纯色不透明，
@@ -247,8 +248,8 @@ busctl --user call org.fcitx.Fcitx5 /controller \
   随后由新 output 的事件纠正，首次绘制可能有极短过渡。
 - 无动画；面板使用纯色不透明背景与统一圆角的 1px 描边，不做渐变、
   毛玻璃或背景模糊。
-- 候选窗支持横排（默认）与竖排；横向模式带右端 chevron 翻页，
-  纵向模式带底部 chevron。
+- 候选窗支持横排（默认）与竖排；横向模式在右端显示「展开更多候选」按钮，
+  纵向模式不显示该按钮，滚轮仍可翻页。
 - 面板不渲染 aux 和面板内预编辑（preedit 由 compositor 内联显示）；
   候选注释会以较小字号显示，候选过长时可能超出 900px 面板宽度。
 - 提供独立的 `keylume-settings`；尚未集成到 fcitx5-configtool。

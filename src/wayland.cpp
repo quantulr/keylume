@@ -206,12 +206,11 @@ struct PanelLayout {
     int overlayH = 0;
     std::vector<int> candX;
     std::vector<RectI> candRects;
-    // 候选栏宽度与翻页箭头。
+    // 候选栏宽度与横排右侧「展开更多候选」按钮。
     int candBarWidth = 0;
     int overlayWidth = 0;
     RectI nextRect;
     bool hasNextRect = false;
-    bool vertical = false;
 };
 
 // 与 classicui 相同的优先级：引擎的 layoutHint 覆盖配置默认值。
@@ -252,7 +251,6 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
 
     if (!view.candidates.empty()) {
         if (verticalCandidates) {
-            layout.vertical = true;
             int textHeight = 0;
             int maxItemWidth = 0;
             for (const auto &candidate : view.candidates) {
@@ -286,14 +284,6 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
             }
 
             int barHeight = rowY - m.itemGap - y + m.barPad;
-            if (view.hasNext) {
-                constexpr int kFooterHeight = 18;
-                layout.nextRect =
-                    RectI{m.barPad, rowY, barWidth - m.barPad * 2,
-                          kFooterHeight};
-                layout.hasNextRect = true;
-                barHeight = rowY - y + kFooterHeight + m.barPad;
-            }
 
             layout.candY = y;
             layout.candH = barHeight;
@@ -458,14 +448,8 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
             divider.a *= theme.dark ? 0.16 : 0.12;
             setColor(cr, divider);
             cairo_set_line_width(cr, 1.0);
-            if (layout.vertical) {
-                cairo_move_to(cr, r.x, r.y + 0.5);
-                cairo_line_to(cr, r.x + r.w, r.y + 0.5);
-            } else {
-                cairo_move_to(cr, r.x + 0.5, layout.candY + 10.5);
-                cairo_line_to(cr, r.x + 0.5,
-                              layout.candY + layout.candH - 10.5);
-            }
+            cairo_move_to(cr, r.x + 0.5, layout.candY + 10.5);
+            cairo_line_to(cr, r.x + 0.5, layout.candY + layout.candH - 10.5);
             cairo_stroke(cr);
         }
 
