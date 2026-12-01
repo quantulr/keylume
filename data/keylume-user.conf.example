@@ -1,7 +1,7 @@
 # 复制到 ~/.config/fcitx5/conf/keylume.conf
 # 也可以运行 keylume-settings 图形界面修改；保存后由 addon 自动重载。
 
-# macos（默认，中性圆角候选栏） / wechat（微信输入法风格）
+# 主题：macos（默认，中性圆角候选栏） / wechat（微信输入法风格）
 Style=macos
 
 # horizontal（默认） / vertical
@@ -9,12 +9,12 @@ Style=macos
 # 这里只作为引擎未指定时的默认值。
 Orientation=horizontal
 
-# auto / light / dark
+# 外观：auto / light / dark
 Theme=auto
 
 Font=Noto Sans CJK SC 10
 StatusFont=Noto Sans CJK SC Bold 9
-# 可选；留空时使用皮肤默认色（macOS 蓝 / 微信绿）
+# 可选；留空时使用当前主题的默认强调色（macOS 蓝 / 微信绿）
 # AccentColor=#0A84FF
 CornerRadius=8
 

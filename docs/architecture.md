@@ -10,7 +10,7 @@
 - 候选窗：`zwp_input_popup_surface_v2`（niri 负责定位）。
 - 状态指示器：`zwlr_layer_shell_v1`，固定锚点。
 - Cairo + Pango + shm 渲染；鼠标点击选词、滚轮翻页、点击状态指示器切换输入法。
-- 深/浅色主题，`auto` 读取 portal `color-scheme`。
+- 深/浅色外观，`auto` 读取 portal `color-scheme`。
 - `wp_fractional_scale_v1` + `wp_viewporter`：按 1.5x 等分数缩放直接渲染，
   buffer 与物理像素 1:1。
 
@@ -92,7 +92,7 @@
 - Pango 负责字体与中文回退。默认字体 `Noto Sans CJK SC 10`。
 - Buffer 池：每个 surface 最多 4 个 shm buffer，`wl_buffer.release` 事件
   标记空闲；全部忙时跳帧。
-- `Style=macos / wechat` 映射为 `Skin`；两种皮肤共享布局与绘制代码，只通过
+- `Style=macos / wechat` 映射为 `Skin`；两种主题共享布局与绘制代码，只通过
   `PanelMetrics` 切换间距、编号字号、胶囊内边距和调色板。
 - 候选栏为圆角矩形。`Orientation=horizontal` 时单行横排，`vertical` 时
   纵向列表；选中项为强调色圆角矩形 + 白字，未选中候选的数字使用次级色；
@@ -119,18 +119,19 @@
   `WheelForPaging=false` 时忽略滚轮事件。
 - 键盘导航仍由应用 → fcitx5 处理，面板不抓键盘。
 
-### 2.6 主题
+### 2.6 外观
 
 - `Theme=auto`：GDBus 同步调用
   `org.freedesktop.portal.Settings.Read("org.freedesktop.appearance",
   "color-scheme")`；0/1 视为深色，2 为浅色；失败回退深色。
 - 启动/`reloadConfig` 时读取一次；同时 `PortalThemeWatcher` 通过
-  `fcitx::dbus::Bus` 订阅 `SettingChanged`，系统切换深浅色时立即重建主题并
+  `fcitx::dbus::Bus` 订阅 `SettingChanged`，系统切换深浅色时立即重建调色板并
   重绘，无需重启。portal 返回的嵌套 variant 会循环解包。
-- `AccentColor` 可覆盖两种皮肤的强调色。
-- `buildTheme()` 根据 `Style` 与深浅色选择调色板：macOS 深色使用 `#1C1C1E`
-  基底、浅色使用 `#F5F5F7` 基底，强调色 `#0A84FF`；微信输入法风格深色使用
-  `#1F1F21` 基底、浅色使用纯白基底，强调色 `#07C160`。
+- `AccentColor` 可覆盖两种主题的强调色。
+- `buildTheme()` 根据 `Style`（主题）与 `Theme`（外观）选择调色板：
+  macOS 深色使用 `#1C1C1E` 基底、浅色使用 `#F5F5F7` 基底，强调色
+  `#0A84FF`；微信输入法风格深色使用 `#1F1F21` 基底、浅色使用纯白基底，
+  强调色 `#07C160`。
 
 ### 2.7 系统托盘
 
@@ -149,9 +150,9 @@
 
 - `src/settings.cpp` 编译为独立的 `keylume-settings`，使用 GTK4 + libadwaita，
   链接 `src/config.cpp`；addon 本身不链接 GTK。
-- 设置项覆盖 `Config` 的全部字段：样式、排布、主题、字体、强调色、圆角、
-  状态指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，由主题
-  决定。
+- 设置项覆盖 `Config` 的全部字段：主题、排布、外观、字体、强调色、圆角、
+  状态指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，由主题与
+  外观决定。
 - `saveConfig()` 逐行解析现有文件，只替换已知键（大小写不敏感，兼容
   `Layout` 别名），保留注释、未知键和其余格式；缺失键追加到文件末尾。写入
   同目录临时文件后 `rename()`，并尽量保留原文件权限，避免 addon 读到半截
@@ -159,7 +160,7 @@
 - addon 构造时在配置目录上建立 inotify watch（`IN_CLOSE_WRITE |
   IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_MOVED_FROM`），通过
   `EventLoopInterface::addIOEvent()` 注册到 fcitx5 事件循环。只处理文件名为
-  `keylume.conf` 的事件；命中后调用 `reloadConfig()` 重建主题并刷新状态
+  `keylume.conf` 的事件；命中后调用 `reloadConfig()` 重建调色板并刷新状态
   指示器与当前候选面板。
 - 不使用 `fcitx5-remote -r`：全局 reload 会重新加载 UI addon，且此前在焦点
   切换期间触发过 fcitx5 断言崩溃。inotify 只影响 keylume 自身配置。
@@ -252,8 +253,8 @@ focus / IM 切换
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | M0 | 接口调研、编译通过、addon 可被 dlopen | 完成 |
-| M1 | 候选窗 + 状态指示器 + 系统托盘 + 点击/滚轮 + auto 主题 + 圆角候选栏 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
-| M2 | 多输出精细定位、aux 排版、实时主题、X11 后端 | 计划 |
+| M1 | 候选窗 + 状态指示器 + 系统托盘 + 点击/滚轮 + auto 外观 + 圆角候选栏 | 运行验证通过（niri 26.04）；候选窗鼠标交互待手动确认 |
+| M2 | 多输出精细定位、aux 排版、实时外观、X11 后端 | 计划 |
 | M3 | 设置界面（基础版完成）、Noctalia/Quickshell 集成、AUR 打包 | 进行中 |
 
 ## 7. 参考源码（fcitx5 5.1.24）

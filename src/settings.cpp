@@ -290,7 +290,7 @@ void activate(GtkApplication *app, gpointer) {
     GtkWidget *headerBar = adw_header_bar_new();
     adw_header_bar_set_title_widget(
         ADW_HEADER_BAR(headerBar),
-        adw_window_title_new("keylume 设置", "候选栏外观与状态指示器"));
+        adw_window_title_new("keylume 设置", "候选栏与状态指示器"));
     GtkWidget *saveButton = gtk_button_new_with_label("保存");
     gtk_widget_add_css_class(saveButton, "suggested-action");
     g_signal_connect(saveButton, "clicked", G_CALLBACK(onSaveClicked), nullptr);
@@ -302,18 +302,19 @@ void activate(GtkApplication *app, gpointer) {
 
     AdwPreferencesGroup *appearance = ADW_PREFERENCES_GROUP(
         adw_preferences_group_new());
-    adw_preferences_group_set_title(appearance, "外观");
+    adw_preferences_group_set_title(appearance, "界面");
     adw_preferences_group_set_description(
         appearance, "候选栏由 keylume 直接绘制到 Wayland popup surface。");
 
     g_state.styleRow = createComboRow(
-        "样式", "微信输入法使用白/灰/绿配色和绿色选中胶囊。", kStyleLabels,
-        kStyleValues, config.style.c_str());
+        "主题", "macOS 使用系统蓝，微信输入法使用白/灰/绿配色和绿色选中胶囊。",
+        kStyleLabels, kStyleValues, config.style.c_str());
     g_state.orientationRow = createComboRow(
         "候选排布", "输入法引擎指定排布时（例如青简的 layout）以引擎为准。",
         kOrientationLabels, kOrientationValues, config.orientation.c_str());
     g_state.themeRow = createComboRow(
-        "主题", nullptr, kThemeLabels, kThemeValues, config.theme.c_str());
+        "外观", "跟随系统时读取桌面环境的深/浅色设置。", kThemeLabels,
+        kThemeValues, config.theme.c_str());
     GtkWidget *fontRow = createFontRow(
         "候选字体", "用于候选词与注释，例如 Noto Sans CJK SC 10。",
         config.font.c_str(), &g_state.fontButton);
@@ -324,7 +325,7 @@ void activate(GtkApplication *app, gpointer) {
         "圆角半径", nullptr, 0, 40, 1, 0, config.cornerRadius);
 
     g_state.accentSwitch = createSwitchRow(
-        "自定义强调色", "关闭时使用内置主题色。",
+        "自定义强调色", "关闭时使用当前主题的默认强调色。",
         !config.accentColor.empty());
 
     AdwActionRow *accentRow = ADW_ACTION_ROW(adw_action_row_new());
@@ -342,7 +343,7 @@ void activate(GtkApplication *app, gpointer) {
     GtkWidget *resetButton =
         gtk_button_new_from_icon_name("edit-clear-symbolic");
     gtk_widget_add_css_class(resetButton, "flat");
-    gtk_widget_set_tooltip_text(resetButton, "恢复内置主题色");
+    gtk_widget_set_tooltip_text(resetButton, "恢复当前主题的默认强调色");
     g_signal_connect(resetButton, "clicked", G_CALLBACK(onAccentReset),
                      nullptr);
     GtkWidget *accentBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
