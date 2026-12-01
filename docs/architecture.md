@@ -98,9 +98,8 @@
   纵向列表；选中项为强调色圆角矩形 + 白字，未选中候选的数字使用次级色；
   编号字号 macOS 为 0.76 倍、微信风格为 0.86 倍；候选注释（如青简译文）用
   0.82 倍字号显示在候选词右侧，选中项使用半透明白色；aux 不参与布局。
-  `hasNext` 时仅在横向模式的右侧绘制「展开更多候选」按钮，命中区域单独
-  上报给指针处理器；纵向模式不显示该按钮。macOS 在按钮前画分隔线，微信风格
-  只画灰色 chevron。候选栏与选中项共用同一个圆角半径。
+  候选栏不绘制展开或翻页按钮，翻页由引擎的翻页键或滚轮完成。候选栏与
+  选中项共用同一个圆角半径。
 - 候选方向的优先级与 classicui 一致：`CandidateList::layoutHint()` 为
   `Vertical` / `Horizontal` 时覆盖 `Orientation`，`NotSet` 时才用配置值。
   `buildView()` 把 hint 复制到 `PanelView::layoutHint`，布局函数据此解析；
@@ -115,10 +114,8 @@
 - 候选窗是普通 `wl_surface`，接收 `wl_pointer` enter/motion/button/axis。
 - 左键命中候选矩形 → 遍历 `CandidateList`（跳过 placeholder）→
   `CandidateWord::select(ic)`。
-- 横向右侧「展开更多候选」按钮命中 →
-  `PageableCandidateList::next()`。
 - 滚轮：累计 `wl_fixed` 值，±10 触发一次 `PageableCandidateList::next/prev`；
-  `WheelForPaging=false` 时忽略滚轮事件，展开按钮点击仍可翻页。
+  `WheelForPaging=false` 时忽略滚轮事件。
 - 键盘导航仍由应用 → fcitx5 处理，面板不抓键盘。
 
 ### 2.6 主题

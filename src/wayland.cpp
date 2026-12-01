@@ -59,8 +59,6 @@ struct PanelMetrics {
     int rowGap;
     int overlayPadX;
     int overlayPadY;
-    int chevronGap;
-    int chevronWidth;
     double labelScale;
     double commentScale;
 };
@@ -77,8 +75,6 @@ constexpr PanelMetrics kMacMetrics{
     .rowGap = 6,
     .overlayPadX = 12,
     .overlayPadY = 8,
-    .chevronGap = 8,
-    .chevronWidth = 22,
     .labelScale = 0.76,
     .commentScale = 0.82,
 };
@@ -95,8 +91,6 @@ constexpr PanelMetrics kWeChatMetrics{
     .rowGap = 6,
     .overlayPadX = 12,
     .overlayPadY = 8,
-    .chevronGap = 8,
-    .chevronWidth = 22,
     .labelScale = 0.86,
     .commentScale = 0.82,
 };
@@ -206,11 +200,9 @@ struct PanelLayout {
     int overlayH = 0;
     std::vector<int> candX;
     std::vector<RectI> candRects;
-    // 候选栏宽度与横排右侧「展开更多候选」按钮。
+    // 候选栏与 overlay 的宽度。
     int candBarWidth = 0;
     int overlayWidth = 0;
-    RectI nextRect;
-    bool hasNextRect = false;
 };
 
 // 与 classicui 相同的优先级：引擎的 layoutHint 覆盖配置默认值。
@@ -313,8 +305,7 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
 
             int barHeight =
                 std::max(m.barMinHeight, textHeight + m.barExtraHeight);
-            int contentEnd = x - m.itemGap;
-            int barWidth = contentEnd + m.barPad;
+            int barWidth = x - m.itemGap + m.barPad;
 
             for (auto &rect : layout.candRects) {
                 rect.y = y + m.pillInset;
@@ -323,17 +314,6 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
 
             layout.candY = y;
             layout.candH = barHeight;
-
-            if (view.hasNext) {
-                int dividerX = contentEnd + m.chevronGap;
-                int chevronCenterX = dividerX + m.chevronWidth / 2;
-                layout.nextRect = RectI{dividerX, y + 4, m.chevronWidth,
-                                        barHeight - 8};
-                layout.hasNextRect = true;
-                barWidth =
-                    chevronCenterX + m.chevronWidth / 2 + m.barPad;
-            }
-
             layout.candBarWidth = barWidth;
             contentWidth = std::max(contentWidth, barWidth);
         }
@@ -345,10 +325,6 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         layout.candBarWidth = std::min(layout.candBarWidth, layout.width);
     } else if (layout.overlayY >= 0) {
         layout.height = layout.overlayY + layout.overlayH;
-    }
-    if (layout.hasNextRect &&
-        layout.nextRect.x + layout.nextRect.w > layout.width) {
-        layout.hasNextRect = false;
     }
 
     pango_font_description_free(commentDesc);
@@ -440,36 +416,6 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
     }
     pango_font_description_free(commentDesc);
     pango_font_description_free(labelDesc);
-
-    if (layout.hasNextRect) {
-        const auto &r = layout.nextRect;
-        if (theme.skin != Skin::WeChat) {
-            Rgba divider = theme.fg;
-            divider.a *= theme.dark ? 0.16 : 0.12;
-            setColor(cr, divider);
-            cairo_set_line_width(cr, 1.0);
-            cairo_move_to(cr, r.x + 0.5, layout.candY + 10.5);
-            cairo_line_to(cr, r.x + 0.5, layout.candY + layout.candH - 10.5);
-            cairo_stroke(cr);
-        }
-
-        const double cx = r.x + r.w / 2.0;
-        const double cy = r.y + r.h / 2.0;
-        Rgba chevron = theme.skin == Skin::WeChat ? theme.sub : theme.fg;
-        if (theme.skin != Skin::WeChat) {
-            chevron.a = theme.dark ? 0.72 : 0.62;
-        }
-        setColor(cr, chevron);
-        cairo_set_line_width(cr, 1.6);
-        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-        cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
-        cairo_move_to(cr, cx - 3.5, cy - 2.0);
-        cairo_line_to(cr, cx, cy + 1.5);
-        cairo_line_to(cr, cx + 3.5, cy - 2.0);
-        cairo_stroke(cr);
-        cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
-        cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
-    }
 }
 
 void paintStatus(cairo_t *cr, const std::string &text, bool active,
@@ -564,8 +510,6 @@ struct WaylandBackend::Impl {
     std::vector<std::unique_ptr<ShmBuffer>> panelBuffers;
     std::vector<std::unique_ptr<ShmBuffer>> statusBuffers;
     std::vector<RectI> candidateRects;
-    RectI nextPageRect;
-    bool hasNextPageRect = false;
 
     std::string statusText = "EN";
     bool statusActive = false;
@@ -608,7 +552,6 @@ void destroyPanelSurface(WaylandBackend::Impl *impl) {
     impl->panelPreferredScale = 0.0;
     impl->lastPanelView = {};
     impl->candidateRects.clear();
-    impl->hasNextPageRect = false;
 }
 
 void destroyStatusSurface(WaylandBackend::Impl *impl) {
@@ -823,8 +766,6 @@ void commitPanel(WaylandBackend::Impl *impl, const PanelView &view,
                      << " candidates=" << view.candidates.size();
     }
     impl->candidateRects = layout->candRects;
-    impl->nextPageRect = layout->nextRect;
-    impl->hasNextPageRect = layout->hasNextRect;
 }
 
 void renderStatus(WaylandBackend::Impl *impl);
@@ -1115,15 +1056,6 @@ void registryGlobal(void *data, wl_registry *registry, uint32_t name,
                                 return;
                             }
                             if (impl->pointerOnPanel && button == BTN_LEFT) {
-                                if (impl->hasNextPageRect &&
-                                    impl->nextPageRect.contains(
-                                        impl->pointerX, impl->pointerY)) {
-                                    if (impl->callbacks.wheel) {
-                                        impl->callbacks.wheel(true);
-                                    }
-                                    flushDisplay(impl);
-                                    return;
-                                }
                                 for (size_t i = 0;
                                      i < impl->candidateRects.size(); ++i) {
                                     if (impl->candidateRects[i].contains(

@@ -43,8 +43,6 @@ struct PanelView {
     std::vector<CandidateView> candidates;
     // 只有 Vertical / Horizontal 时覆盖配置里的默认 Orientation。
     LayoutHint layoutHint = LayoutHint::NotSet;
-    bool hasPrev = false;
-    bool hasNext = false;
 
     bool empty() const {
         return preedit.empty() && auxUp.empty() && auxDown.empty() &&

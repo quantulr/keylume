@@ -363,12 +363,6 @@ PanelView KeylumeUI::buildView(fcitx::InputContext *inputContext) const {
         candidate.selected = (i == candidateList->cursorIndex());
         view.candidates.push_back(std::move(candidate));
     }
-
-    if (auto *pageable = dynamic_cast<fcitx::PageableCandidateList *>(
-            candidateList.get())) {
-        view.hasPrev = pageable->hasPrev();
-        view.hasNext = pageable->hasNext();
-    }
     return view;
 }
 
