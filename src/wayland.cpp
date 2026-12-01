@@ -45,6 +45,8 @@ namespace keylume {
 namespace {
 
 constexpr int kStatusBufferScale = 2;
+// 候选栏最大逻辑宽度：容纳一页 9 个带注释候选，同时限制异常超宽 buffer。
+constexpr int kMaxPanelWidth = 1600;
 
 struct PanelMetrics {
     int barPad;
@@ -234,7 +236,8 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         layout.overlayY = 0;
         layout.overlayH =
             std::max(m.barMinHeight, overlay.h + m.overlayPadY * 2);
-        layout.overlayWidth = overlay.w + m.overlayPadX * 2;
+        layout.overlayWidth =
+            std::min(kMaxPanelWidth, overlay.w + m.overlayPadX * 2);
         contentWidth = std::max(contentWidth, layout.overlayWidth);
         y = layout.overlayH + m.rowGap;
     }
@@ -317,9 +320,10 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         }
     }
 
-    layout.width = contentWidth;
+    layout.width = std::min(kMaxPanelWidth, contentWidth);
     if (layout.candY >= 0) {
         layout.height = layout.candY + layout.candH;
+        layout.candBarWidth = std::min(layout.candBarWidth, layout.width);
     } else if (layout.overlayY >= 0) {
         layout.height = layout.overlayY + layout.overlayH;
     }
