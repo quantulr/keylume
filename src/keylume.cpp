@@ -107,12 +107,19 @@ KeylumeUI::KeylumeUI(fcitx::Instance *instance) : instance_(instance) {
         }));
 
     startConfigWatch();
+    portalThemeWatcher_ = std::make_unique<PortalThemeWatcher>(
+        &instance_->eventLoop(), [this](bool dark) {
+            if (config_.theme == "auto") {
+                applyTheme(dark);
+            }
+        });
 
     // 状态指示器会在 Wayland globals 就绪（onWaylandReady）或第一次 UI 更新时
     // 刷新；构造期间不访问 InputMethodManager，避免 addon 加载顺序问题。
 }
 
 KeylumeUI::~KeylumeUI() {
+    portalThemeWatcher_.reset();
     stopConfigWatch();
     setTrayIconEnabled(false);
 }
@@ -166,16 +173,20 @@ void KeylumeUI::resume() {
     refreshStatus();
 }
 
-void KeylumeUI::reloadConfig() {
-    config_ = loadConfig();
-    theme_ = buildTheme(config_);
+void KeylumeUI::applyTheme(std::optional<bool> darkOverride) {
+    theme_ = buildTheme(config_, darkOverride);
     backend_->setTheme(theme_);
     backend_->setStatusVisible(config_.showStatus);
-    backend_->setWheelPaging(config_.wheelForPaging);
     refreshStatus();
     if (auto *inputContext = instance_->mostRecentInputContext()) {
         refreshPanel(inputContext);
     }
+}
+
+void KeylumeUI::reloadConfig() {
+    config_ = loadConfig();
+    backend_->setWheelPaging(config_.wheelForPaging);
+    applyTheme();
 }
 
 void KeylumeUI::startConfigWatch() {

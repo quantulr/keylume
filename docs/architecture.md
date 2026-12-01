@@ -125,7 +125,9 @@
 - `Theme=auto`：GDBus 同步调用
   `org.freedesktop.portal.Settings.Read("org.freedesktop.appearance",
   "color-scheme")`；0/1 视为深色，2 为浅色；失败回退深色。
-- MVP 只在启动/`reloadConfig` 时读取，**不监听**变化。
+- 启动/`reloadConfig` 时读取一次；同时 `PortalThemeWatcher` 通过
+  `fcitx::dbus::Bus` 订阅 `SettingChanged`，系统切换深浅色时立即重建主题并
+  重绘，无需重启。portal 返回的嵌套 variant 会循环解包。
 - `AccentColor` 可覆盖强调色；`Opacity` 控制 `simple` 样式的背景 alpha，
   `macos` 样式固定不透明。
 - `Style=macos / simple` 在 `buildTheme()` 中切换调色板与渲染分支；macOS

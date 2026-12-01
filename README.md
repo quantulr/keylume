@@ -210,7 +210,8 @@ aux 不显示，预编辑交给 compositor 内联渲染。
 同一个 `CornerRadius`，不使用渐变或背景模糊。`Opacity` 仅对 `simple` 生效。
 
 `Theme=auto` 通过 `org.freedesktop.portal.Settings` 读取
-`org.freedesktop.appearance color-scheme`；读取失败时回退深色。
+`org.freedesktop.appearance color-scheme`；读取失败时回退深色。同时监听 portal
+的 `SettingChanged` 信号，系统切换深浅色后立即生效，无需重启。
 
 keylume 使用 inotify 监听配置目录；保存配置后自动重载，候选栏会立即更新。
 引擎给出的候选方向（如青简切换横竖排）不走配置文件，会在下一次候选列表

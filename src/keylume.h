@@ -7,6 +7,7 @@
 #define KEYLUME_KEYLUME_H
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -47,6 +48,7 @@ private:
     void onWaylandReady();
     void startConfigWatch();
     void stopConfigWatch();
+    void applyTheme(std::optional<bool> darkOverride = std::nullopt);
     void refreshStatus();
     void refreshPanel(fcitx::InputContext *inputContext);
     void hidePanel();
@@ -80,6 +82,8 @@ private:
     std::unique_ptr<fcitx::EventSourceIO> configWatch_;
     int configWatchFd_ = -1;
     std::string configWatchName_;
+
+    std::unique_ptr<PortalThemeWatcher> portalThemeWatcher_;
 
     std::string displayName_;
     bool attached_ = false;

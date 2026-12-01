@@ -5,10 +5,18 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <string>
+#include <utility>
 
+#include <fcitx-utils/dbus/bus.h>
+#include <fcitx-utils/dbus/matchrule.h>
+#include <fcitx-utils/dbus/message.h>
+#include <fcitx-utils/dbus/variant.h>
+#include <fcitx-utils/log.h>
 #include <gio/gio.h>
 
 namespace keylume {
@@ -89,6 +97,15 @@ bool systemPrefersDark() {
     if (reply) {
         GVariant *variant = g_variant_get_child_value(reply, 0);
         GVariant *inner = g_variant_get_variant(variant);
+        // xdg-desktop-portal 的 Read 返回 (v)，有些实现会再包一层 v。
+        int depth = 0;
+        while (g_variant_is_of_type(inner, G_VARIANT_TYPE_VARIANT) &&
+               depth < 4) {
+            GVariant *next = g_variant_get_variant(inner);
+            g_variant_unref(inner);
+            inner = next;
+            ++depth;
+        }
         if (g_variant_is_of_type(inner, G_VARIANT_TYPE_UINT32)) {
             // 0 = no preference, 1 = prefer dark, 2 = prefer light
             dark = g_variant_get_uint32(inner) != 2;
@@ -104,7 +121,7 @@ bool systemPrefersDark() {
     return dark;
 }
 
-Theme buildTheme(const Config &config) {
+Theme buildTheme(const Config &config, std::optional<bool> darkOverride) {
     Theme theme;
 
     bool dark = true;
@@ -113,7 +130,7 @@ Theme buildTheme(const Config &config) {
     } else if (config.theme == "light") {
         dark = false;
     } else {
-        dark = systemPrefersDark();
+        dark = darkOverride.value_or(systemPrefersDark());
     }
     theme.dark = dark;
     theme.macosStyle = config.style != "simple";
@@ -165,5 +182,118 @@ Theme buildTheme(const Config &config) {
     theme.statusPosition = positionFromString(config.statusPosition);
     return theme;
 }
+
+namespace {
+
+void ensurePortalVariantTypes() {
+    static const bool registered = [] {
+        fcitx::dbus::registerVariantType<uint32_t>();
+        fcitx::dbus::registerVariantType<fcitx::dbus::Variant>();
+        return true;
+    }();
+    (void)registered;
+}
+
+bool parseColorSchemeSignal(fcitx::dbus::Message &message, bool *dark) {
+    std::string nameSpace;
+    std::string key;
+    fcitx::dbus::Variant value;
+    try {
+        message >> nameSpace >> key >> value;
+    } catch (const std::exception &e) {
+        FCITX_WARN() << "keylume: cannot parse portal signal: " << e.what();
+        return false;
+    }
+    if (!message) {
+        return false;
+    }
+
+    int depth = 0;
+    while (value.signature() == "v" && depth < 4) {
+        value = value.dataAs<fcitx::dbus::Variant>();
+        ++depth;
+    }
+    if (nameSpace != "org.freedesktop.appearance" ||
+        key != "color-scheme" || value.signature() != "u") {
+        return false;
+    }
+    uint32_t scheme = value.dataAs<uint32_t>();
+    if (scheme > 2) {
+        return false;
+    }
+    *dark = scheme != 2;
+    return true;
+}
+
+} // namespace
+
+struct PortalThemeWatcher::Impl {
+    Impl(fcitx::EventLoop *eventLoop, std::function<void(bool)> callback)
+        : callback_(std::move(callback)) {
+        ensurePortalVariantTypes();
+        try {
+            bus_ = std::make_unique<fcitx::dbus::Bus>(
+                fcitx::dbus::BusType::Session);
+            if (!bus_->isOpen()) {
+                FCITX_WARN()
+                    << "keylume: session bus is not available, system "
+                       "light/dark changes will not be followed";
+                bus_.reset();
+                return;
+            }
+            bus_->attachEventLoop(eventLoop);
+
+            fcitx::dbus::MatchRule rule(
+                fcitx::dbus::MessageType::Signal, "", "", "",
+                "org.freedesktop.portal.Settings", "SettingChanged");
+            slot_ = bus_->addMatch(
+                rule, [this](fcitx::dbus::Message &message) {
+                    bool dark = true;
+                    if (!parseColorSchemeSignal(message, &dark)) {
+                        return true;
+                    }
+                    FCITX_INFO() << "keylume: system color scheme is now "
+                                 << (dark ? "dark" : "light");
+                    if (callback_) {
+                        callback_(dark);
+                    }
+                    return true;
+                });
+            if (!slot_) {
+                FCITX_WARN()
+                    << "keylume: cannot subscribe to portal color-scheme";
+                bus_->detachEventLoop();
+                bus_.reset();
+            }
+        } catch (const std::exception &e) {
+            FCITX_WARN() << "keylume: portal theme watcher failed: "
+                         << e.what();
+            slot_.reset();
+            if (bus_) {
+                bus_->detachEventLoop();
+                bus_.reset();
+            }
+        }
+    }
+
+    ~Impl() {
+        slot_.reset();
+        if (bus_) {
+            bus_->detachEventLoop();
+        }
+        bus_.reset();
+    }
+
+    std::unique_ptr<fcitx::dbus::Bus> bus_;
+    std::unique_ptr<fcitx::dbus::Slot> slot_;
+    std::function<void(bool)> callback_;
+};
+
+PortalThemeWatcher::PortalThemeWatcher(
+    fcitx::EventLoop *eventLoop,
+    std::function<void(bool dark)> onColorSchemeChanged)
+    : d_(std::make_unique<Impl>(eventLoop, std::move(onColorSchemeChanged))) {}
+
+PortalThemeWatcher::~PortalThemeWatcher() = default;
 
 } // namespace keylume
