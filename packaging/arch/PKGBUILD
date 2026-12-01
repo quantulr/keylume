@@ -1,8 +1,8 @@
 # Maintainer: quantulr <35954003+quantulr@users.noreply.github.com>
 
 pkgname=keylume
-pkgver=0.1.0
-pkgrel=10
+pkgver=0.2.0
+pkgrel=1
 pkgdesc="Wayland-native fcitx5 input method panel"
 arch=('x86_64')
 license=('LGPL-2.1-or-later')
