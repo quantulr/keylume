@@ -12,6 +12,8 @@ Wayland 连接：
 - **系统托盘**：复用 fcitx5 的 `notificationitem` addon，由 keylume 在 `resume()`
   时启用，显示当前输入法图标、菜单与滚轮切换。
 - **渲染**：Cairo + Pango + `wl_shm`，addon 不引入 Qt/GTK 运行时。
+- **皮肤**：内置 `macos` 与 `wechat` 两种样式，后者使用微信输入法的白/灰/绿
+  配色与绿色选中胶囊。
 - **设置窗口**：独立的 `keylume-settings`（GTK4 + libadwaita），保存后
   addon 通过 inotify 自动重载配置，无需重启 fcitx5。
 
@@ -155,7 +157,7 @@ fcitx5 -r -u keylume -D
 
 运行 `keylume-settings`（或从桌面环境的设置菜单打开 “keylume 设置”）。窗口包含：
 
-- 外观：候选排布、主题、候选字体、状态字体、圆角半径、自定义强调色；
+- 外观：样式、候选排布、主题、候选字体、状态字体、圆角半径、自定义强调色；
 - 状态指示器：显示开关、位置、宽度、高度、边距；
 - 交互：滚轮翻页；
 - 配置文件路径。
@@ -171,6 +173,8 @@ fcitx5 -r -u keylume -D
 手工编辑；保存后同样会被自动重载。
 
 ```ini
+# macos（默认，中性圆角候选栏） / wechat（微信输入法风格）
+Style=macos
 # horizontal（默认，单行横排） / vertical（纵向列表）
 # 引擎通过 CandidateLayoutHint 指定排布时以引擎为准（青简的 layout 就是这样），
 # 这里只是引擎未指定时的默认值。
@@ -179,7 +183,8 @@ Orientation=horizontal
 Theme=auto
 Font=Noto Sans CJK SC 10
 StatusFont=Noto Sans CJK SC Bold 9
-AccentColor=#0A84FF
+# 可选；留空时使用皮肤默认色（macOS 蓝 / 微信绿）
+# AccentColor=#0A84FF
 CornerRadius=8
 
 ShowStatus=true
@@ -197,10 +202,18 @@ WheelForPaging=true
 排列，翻页 chevron 位于底部。排布优先级与 classicui 相同：引擎通过
 `CandidateList::layoutHint()`（`CandidateLayoutHint`）指定方向时覆盖
 `Orientation`，只有 `NotSet` 才使用配置值；青简的横排/竖排设置由此生效。
-选中项为系统蓝圆角矩形、白字白数字，未选中候选使用小号灰数字；候选注释
-（如青简的译文）以更小字号和次级色显示在候选词右侧，选中项使用半透明白色；
-aux 不显示，预编辑交给 compositor 内联渲染。背景为纯色不透明，面板与选中项
-共用同一个 `CornerRadius`，不使用渐变或背景模糊。
+两种样式共享排布与交互：
+
+- `Style=macos`（默认）：中性配色，选中项为系统蓝圆角矩形、白字白数字，
+  未选中候选使用小号灰数字。
+- `Style=wechat`：微信输入法风格。浅色主题为纯白背景，深色主题为深灰背景，
+  强调色默认微信绿 `#07C160`；选中项为绿色胶囊、白字白数字，候选编号字号
+  略大、候选间距更宽，翻页 chevron 不画分隔线。
+
+候选注释（如青简的译文）以更小字号和次级色显示在候选词右侧，选中项使用
+半透明白色；aux 不显示，预编辑交给 compositor 内联渲染。背景为纯色不透明，
+面板与选中项共用同一个 `CornerRadius`，不使用渐变或背景模糊。`AccentColor`
+可覆盖两种样式的强调色。
 
 `Theme=auto` 通过 `org.freedesktop.portal.Settings` 读取
 `org.freedesktop.appearance color-scheme`；读取失败时回退深色。同时监听 portal

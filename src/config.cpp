@@ -83,7 +83,14 @@ Config loadConfig() {
         }
         auto key = toLower(trim(line.substr(0, pos)));
         auto value = trim(line.substr(pos + 1));
-        if (key == "orientation" || key == "layout") {
+        if (key == "style") {
+            auto v = toLower(value);
+            if (v == "macos" || v == "mac") {
+                config.style = "macos";
+            } else if (v == "wechat" || v == "weixin" || v == "wx") {
+                config.style = "wechat";
+            }
+        } else if (key == "orientation" || key == "layout") {
             auto v = toLower(value);
             if (v == "vertical" || v == "v") {
                 config.orientation = "vertical";
@@ -151,6 +158,7 @@ bool saveConfig(const Config &config, std::string *error) {
     };
 
     std::vector<Field> fields = {
+        {"Style", config.style},
         {"Orientation", config.orientation},
         {"Theme", config.theme},
         {"Font", config.font},

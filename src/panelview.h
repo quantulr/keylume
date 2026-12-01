@@ -59,8 +59,11 @@ struct Rgba {
     double a = 1.0;
 };
 
+enum class Skin { MacOS, WeChat };
+
 struct Theme {
     bool dark = true;
+    Skin skin = Skin::MacOS;
     // 候选竖向排列；false 时单行横排。
     bool verticalCandidates = false;
     Rgba bg;

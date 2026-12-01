@@ -47,22 +47,63 @@ namespace {
 constexpr int kStatusBufferScale = 2;
 constexpr int kMaxPanelWidth = 900;
 
-// 圆角矩形候选栏。
-constexpr int kMacBarPad = 6;
-constexpr int kMacItemPad = 8;
-constexpr int kMacItemGap = 6;
-constexpr int kMacLabelGap = 5;
-constexpr int kMacCommentGap = 6;
-constexpr int kMacBarMinHeight = 36;
-constexpr int kMacBarExtraHeight = 14;
-constexpr int kMacPillInset = 6;
-constexpr int kMacRowGap = 6;
-constexpr int kMacOverlayPadX = 12;
-constexpr int kMacOverlayPadY = 8;
-constexpr int kMacChevronGap = 8;
-constexpr int kMacChevronWidth = 22;
-constexpr double kMacLabelScale = 0.76;
-constexpr double kMacCommentScale = 0.82;
+struct PanelMetrics {
+    int barPad;
+    int itemPad;
+    int itemGap;
+    int labelGap;
+    int commentGap;
+    int barMinHeight;
+    int barExtraHeight;
+    int pillInset;
+    int rowGap;
+    int overlayPadX;
+    int overlayPadY;
+    int chevronGap;
+    int chevronWidth;
+    double labelScale;
+    double commentScale;
+};
+
+constexpr PanelMetrics kMacMetrics{
+    .barPad = 6,
+    .itemPad = 8,
+    .itemGap = 6,
+    .labelGap = 5,
+    .commentGap = 6,
+    .barMinHeight = 36,
+    .barExtraHeight = 14,
+    .pillInset = 6,
+    .rowGap = 6,
+    .overlayPadX = 12,
+    .overlayPadY = 8,
+    .chevronGap = 8,
+    .chevronWidth = 22,
+    .labelScale = 0.76,
+    .commentScale = 0.82,
+};
+
+constexpr PanelMetrics kWeChatMetrics{
+    .barPad = 6,
+    .itemPad = 8,
+    .itemGap = 10,
+    .labelGap = 4,
+    .commentGap = 6,
+    .barMinHeight = 36,
+    .barExtraHeight = 14,
+    .pillInset = 4,
+    .rowGap = 6,
+    .overlayPadX = 12,
+    .overlayPadY = 8,
+    .chevronGap = 8,
+    .chevronWidth = 22,
+    .labelScale = 0.86,
+    .commentScale = 0.82,
+};
+
+const PanelMetrics &panelMetrics(Skin skin) {
+    return skin == Skin::WeChat ? kWeChatMetrics : kMacMetrics;
+}
 
 struct TextSize {
     int w = 0;
@@ -188,11 +229,12 @@ bool resolveVerticalCandidates(const PanelView &view, const Theme &theme) {
 
 PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
                                const Theme &theme) {
+    const auto &m = panelMetrics(theme.skin);
     PanelLayout layout;
     PangoFontDescription *labelDesc =
-        makeScaledFont(theme.font, kMacLabelScale);
+        makeScaledFont(theme.font, m.labelScale);
     PangoFontDescription *commentDesc =
-        makeScaledFont(theme.font, kMacCommentScale);
+        makeScaledFont(theme.font, m.commentScale);
     const bool verticalCandidates = resolveVerticalCandidates(view, theme);
     int contentWidth = 0;
     int y = 0;
@@ -201,11 +243,11 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         auto overlay = measureText(cr, theme.font, view.overlay);
         layout.overlayY = 0;
         layout.overlayH =
-            std::max(kMacBarMinHeight, overlay.h + kMacOverlayPadY * 2);
+            std::max(m.barMinHeight, overlay.h + m.overlayPadY * 2);
         layout.overlayWidth =
-            std::min(kMaxPanelWidth, overlay.w + kMacOverlayPadX * 2);
+            std::min(kMaxPanelWidth, overlay.w + m.overlayPadX * 2);
         contentWidth = std::max(contentWidth, layout.overlayWidth);
-        y = layout.overlayH + kMacRowGap;
+        y = layout.overlayH + m.rowGap;
     }
 
     if (!view.candidates.empty()) {
@@ -219,38 +261,38 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
                 auto comment =
                     measureText(cr, commentDesc, candidate.comment);
                 int itemWidth = label.w +
-                                (candidate.label.empty() ? 0 : kMacLabelGap) +
+                                (candidate.label.empty() ? 0 : m.labelGap) +
                                 text.w +
                                 (candidate.comment.empty()
                                      ? 0
-                                     : kMacCommentGap + comment.w);
+                                     : m.commentGap + comment.w);
                 textHeight = std::max(
                     {textHeight, label.h, text.h, comment.h});
                 maxItemWidth = std::max(maxItemWidth, itemWidth);
             }
 
-            int rowHeight = std::max(kMacBarMinHeight - kMacPillInset * 2,
-                                     textHeight + kMacBarExtraHeight -
-                                         kMacPillInset * 2);
+            int rowHeight = std::max(m.barMinHeight - m.pillInset * 2,
+                                     textHeight + m.barExtraHeight -
+                                         m.pillInset * 2);
             int barWidth =
-                maxItemWidth + kMacItemPad * 2 + kMacBarPad * 2;
-            int rowY = y + kMacBarPad;
+                maxItemWidth + m.itemPad * 2 + m.barPad * 2;
+            int rowY = y + m.barPad;
             for (size_t i = 0; i < view.candidates.size(); ++i) {
-                layout.candX.push_back(kMacBarPad + kMacItemPad);
+                layout.candX.push_back(m.barPad + m.itemPad);
                 layout.candRects.push_back(
-                    RectI{kMacBarPad, rowY, barWidth - kMacBarPad * 2,
+                    RectI{m.barPad, rowY, barWidth - m.barPad * 2,
                           rowHeight});
-                rowY += rowHeight + kMacItemGap;
+                rowY += rowHeight + m.itemGap;
             }
 
-            int barHeight = rowY - kMacItemGap - y + kMacBarPad;
+            int barHeight = rowY - m.itemGap - y + m.barPad;
             if (view.hasNext) {
                 constexpr int kFooterHeight = 18;
                 layout.nextRect =
-                    RectI{kMacBarPad, rowY, barWidth - kMacBarPad * 2,
+                    RectI{m.barPad, rowY, barWidth - m.barPad * 2,
                           kFooterHeight};
                 layout.hasNextRect = true;
-                barHeight = rowY - y + kFooterHeight + kMacBarPad;
+                barHeight = rowY - y + kFooterHeight + m.barPad;
             }
 
             layout.candY = y;
@@ -259,47 +301,47 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
             contentWidth = std::max(contentWidth, barWidth);
         } else {
             int textHeight = 0;
-            int x = kMacBarPad;
+            int x = m.barPad;
             for (const auto &candidate : view.candidates) {
                 auto label = measureText(cr, labelDesc, candidate.label);
                 auto text = measureText(cr, theme.font, candidate.text);
                 auto comment =
                     measureText(cr, commentDesc, candidate.comment);
                 int itemWidth = label.w +
-                                (candidate.label.empty() ? 0 : kMacLabelGap) +
+                                (candidate.label.empty() ? 0 : m.labelGap) +
                                 text.w +
                                 (candidate.comment.empty()
                                      ? 0
-                                     : kMacCommentGap + comment.w);
+                                     : m.commentGap + comment.w);
                 textHeight = std::max(
                     {textHeight, label.h, text.h, comment.h});
-                layout.candX.push_back(x + kMacItemPad);
+                layout.candX.push_back(x + m.itemPad);
                 layout.candRects.push_back(
-                    RectI{x, 0, itemWidth + kMacItemPad * 2, 0});
-                x += itemWidth + kMacItemPad * 2 + kMacItemGap;
+                    RectI{x, 0, itemWidth + m.itemPad * 2, 0});
+                x += itemWidth + m.itemPad * 2 + m.itemGap;
             }
 
             int barHeight =
-                std::max(kMacBarMinHeight, textHeight + kMacBarExtraHeight);
-            int contentEnd = x - kMacItemGap;
-            int barWidth = contentEnd + kMacBarPad;
+                std::max(m.barMinHeight, textHeight + m.barExtraHeight);
+            int contentEnd = x - m.itemGap;
+            int barWidth = contentEnd + m.barPad;
 
             for (auto &rect : layout.candRects) {
-                rect.y = y + kMacPillInset;
-                rect.h = barHeight - kMacPillInset * 2;
+                rect.y = y + m.pillInset;
+                rect.h = barHeight - m.pillInset * 2;
             }
 
             layout.candY = y;
             layout.candH = barHeight;
 
             if (view.hasNext) {
-                int dividerX = contentEnd + kMacChevronGap;
-                int chevronCenterX = dividerX + kMacChevronWidth / 2;
-                layout.nextRect = RectI{dividerX, y + 4, kMacChevronWidth,
+                int dividerX = contentEnd + m.chevronGap;
+                int chevronCenterX = dividerX + m.chevronWidth / 2;
+                layout.nextRect = RectI{dividerX, y + 4, m.chevronWidth,
                                         barHeight - 8};
                 layout.hasNextRect = true;
                 barWidth =
-                    chevronCenterX + kMacChevronWidth / 2 + kMacBarPad;
+                    chevronCenterX + m.chevronWidth / 2 + m.barPad;
             }
 
             layout.candBarWidth = barWidth;
@@ -339,6 +381,7 @@ void drawRoundedPanel(cairo_t *cr, double x, double y, double w, double h,
 
 void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
                 const PanelLayout &layout) {
+    const auto &m = panelMetrics(theme.skin);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
     cairo_paint(cr);
@@ -351,9 +394,9 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
             std::min<double>(theme.cornerRadius, layout.overlayH / 2.0),
             theme);
         auto size = measureText(cr, theme.font, view.overlay);
-        drawText(cr, theme.font, view.overlay, kMacOverlayPadX,
+        drawText(cr, theme.font, view.overlay, m.overlayPadX,
                  layout.overlayY + (layout.overlayH - size.h) / 2.0, theme.fg,
-                 layout.overlayWidth - kMacOverlayPadX * 2, true);
+                 layout.overlayWidth - m.overlayPadX * 2, true);
     }
 
     if (layout.candY < 0) {
@@ -361,15 +404,15 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
     }
 
     const double panelRadius = std::min<double>(
-        theme.cornerRadius, (layout.candH - kMacPillInset * 2) / 2.0);
+        theme.cornerRadius, (layout.candH - m.pillInset * 2) / 2.0);
     drawRoundedPanel(cr, 0.5, layout.candY + 0.5,
                      layout.candBarWidth - 1.0, layout.candH - 1.0,
                      panelRadius, theme);
 
     PangoFontDescription *labelDesc =
-        makeScaledFont(theme.font, kMacLabelScale);
+        makeScaledFont(theme.font, m.labelScale);
     PangoFontDescription *commentDesc =
-        makeScaledFont(theme.font, kMacCommentScale);
+        makeScaledFont(theme.font, m.commentScale);
     for (size_t i = 0;
          i < view.candidates.size() && i < layout.candRects.size(); ++i) {
         const auto &candidate = view.candidates[i];
@@ -390,7 +433,7 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
         if (!candidate.label.empty()) {
             drawText(cr, labelDesc, candidate.label, x,
                      rect.y + (rect.h - label.h) / 2.0, labelColor);
-            x += label.w + kMacLabelGap;
+            x += label.w + m.labelGap;
         }
         drawText(cr, theme.font, candidate.text, x,
                  rect.y + (rect.h - text.h) / 2.0, textColor);
@@ -401,7 +444,7 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
             Rgba commentColor =
                 candidate.selected ? Rgba{1.0, 1.0, 1.0, 0.82} : theme.sub;
             drawText(cr, commentDesc, candidate.comment,
-                     x + kMacCommentGap,
+                     x + m.commentGap,
                      rect.y + (rect.h - comment.h) / 2.0, commentColor);
         }
     }
@@ -410,24 +453,28 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
 
     if (layout.hasNextRect) {
         const auto &r = layout.nextRect;
-        Rgba divider = theme.fg;
-        divider.a *= theme.dark ? 0.16 : 0.12;
-        setColor(cr, divider);
-        cairo_set_line_width(cr, 1.0);
-        if (layout.vertical) {
-            cairo_move_to(cr, r.x, r.y + 0.5);
-            cairo_line_to(cr, r.x + r.w, r.y + 0.5);
-        } else {
-            cairo_move_to(cr, r.x + 0.5, layout.candY + 10.5);
-            cairo_line_to(cr, r.x + 0.5,
-                          layout.candY + layout.candH - 10.5);
+        if (theme.skin != Skin::WeChat) {
+            Rgba divider = theme.fg;
+            divider.a *= theme.dark ? 0.16 : 0.12;
+            setColor(cr, divider);
+            cairo_set_line_width(cr, 1.0);
+            if (layout.vertical) {
+                cairo_move_to(cr, r.x, r.y + 0.5);
+                cairo_line_to(cr, r.x + r.w, r.y + 0.5);
+            } else {
+                cairo_move_to(cr, r.x + 0.5, layout.candY + 10.5);
+                cairo_line_to(cr, r.x + 0.5,
+                              layout.candY + layout.candH - 10.5);
+            }
+            cairo_stroke(cr);
         }
-        cairo_stroke(cr);
 
         const double cx = r.x + r.w / 2.0;
         const double cy = r.y + r.h / 2.0;
-        Rgba chevron = theme.fg;
-        chevron.a = theme.dark ? 0.72 : 0.62;
+        Rgba chevron = theme.skin == Skin::WeChat ? theme.sub : theme.fg;
+        if (theme.skin != Skin::WeChat) {
+            chevron.a = theme.dark ? 0.72 : 0.62;
+        }
         setColor(cr, chevron);
         cairo_set_line_width(cr, 1.6);
         cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);

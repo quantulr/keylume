@@ -21,6 +21,9 @@ using keylume::Config;
 
 constexpr const char *kDefaultAccent = "#0A84FF";
 
+const char *const kStyleValues[] = {"macos", "wechat", nullptr};
+const char *const kStyleLabels[] = {"macOS 圆角候选栏", "微信输入法", nullptr};
+
 const char *const kOrientationValues[] = {"horizontal", "vertical", nullptr};
 const char *const kOrientationLabels[] = {"横排", "竖排", nullptr};
 
@@ -37,6 +40,7 @@ struct SettingsState {
     GtkWidget *toastOverlay = nullptr;
     Config config;
 
+    GtkWidget *styleRow = nullptr;
     GtkWidget *orientationRow = nullptr;
     GtkWidget *themeRow = nullptr;
     GtkWidget *fontButton = nullptr;
@@ -196,12 +200,15 @@ void showError(const char *heading, const std::string &message) {
 void onSaveClicked(GtkButton *, gpointer) {
     Config config = g_state.config;
 
+    const std::string style =
+        selectedOption(g_state.styleRow, kStyleValues, "macos");
     const std::string orientation = selectedOption(
         g_state.orientationRow, kOrientationValues, "horizontal");
     const std::string theme =
         selectedOption(g_state.themeRow, kThemeValues, "auto");
     const std::string statusPosition = selectedOption(
         g_state.positionRow, kPositionValues, "bottom-right");
+    config.style = style;
     config.orientation = orientation;
     config.theme = theme;
     config.statusPosition = statusPosition;
@@ -299,6 +306,9 @@ void activate(GtkApplication *app, gpointer) {
     adw_preferences_group_set_description(
         appearance, "候选栏由 keylume 直接绘制到 Wayland popup surface。");
 
+    g_state.styleRow = createComboRow(
+        "样式", "微信输入法使用白/灰/绿配色和绿色选中胶囊。", kStyleLabels,
+        kStyleValues, config.style.c_str());
     g_state.orientationRow = createComboRow(
         "候选排布", "输入法引擎指定排布时（例如青简的 layout）以引擎为准。",
         kOrientationLabels, kOrientationValues, config.orientation.c_str());
@@ -342,8 +352,9 @@ void activate(GtkApplication *app, gpointer) {
     adw_action_row_add_suffix(accentRow, accentBox);
 
     for (GtkWidget *row :
-         {g_state.orientationRow, g_state.themeRow, fontRow, statusFontRow,
-          g_state.cornerRow, g_state.accentSwitch, g_state.accentRow}) {
+         {g_state.styleRow, g_state.orientationRow, g_state.themeRow, fontRow,
+          statusFontRow, g_state.cornerRow, g_state.accentSwitch,
+          g_state.accentRow}) {
         adw_preferences_group_add(appearance, row);
     }
     adw_preferences_page_add(preferences, appearance);

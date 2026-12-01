@@ -133,10 +133,26 @@ Theme buildTheme(const Config &config, std::optional<bool> darkOverride) {
         dark = darkOverride.value_or(systemPrefersDark());
     }
     theme.dark = dark;
+    theme.skin = config.style == "wechat" ? Skin::WeChat : Skin::MacOS;
     theme.verticalCandidates = config.orientation == "vertical";
 
-    // 纯色不透明背景、统一圆角与 1px 描边。
-    if (dark) {
+    // 都是纯色不透明背景、统一圆角与 1px 描边。
+    if (theme.skin == Skin::WeChat) {
+        // 微信输入法：白/灰/绿配色，选中项使用微信绿胶囊。
+        if (dark) {
+            theme.bg = Rgba{0.122, 0.122, 0.129, 1.0};
+            theme.fg = Rgba{0.929, 0.929, 0.937, 1.0};
+            theme.sub = Rgba{0.561, 0.561, 0.580, 1.0};
+            theme.accent = Rgba{0.027, 0.757, 0.376, 1.0};
+            theme.border = Rgba{0.231, 0.231, 0.243, 1.0};
+        } else {
+            theme.bg = Rgba{1.0, 1.0, 1.0, 1.0};
+            theme.fg = Rgba{0.102, 0.102, 0.102, 1.0};
+            theme.sub = Rgba{0.557, 0.557, 0.557, 1.0};
+            theme.accent = Rgba{0.027, 0.757, 0.376, 1.0};
+            theme.border = Rgba{0.898, 0.898, 0.898, 1.0};
+        }
+    } else if (dark) {
         theme.bg = Rgba{0.110, 0.110, 0.118, 1.0};
         theme.fg = Rgba{0.961, 0.961, 0.969, 1.0};
         theme.sub = Rgba{0.596, 0.596, 0.616, 1.0};

@@ -12,6 +12,8 @@
 namespace keylume {
 
 struct Config {
+    // macos（中性圆角候选栏，默认） / wechat（微信输入法风格）
+    std::string style = "macos";
     // horizontal（默认） / vertical；引擎的 CandidateLayoutHint 优先于此值。
     std::string orientation = "horizontal";
     // auto / light / dark

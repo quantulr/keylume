@@ -92,12 +92,15 @@
 - Pango 负责字体与中文回退。默认字体 `Noto Sans CJK SC 10`。
 - Buffer 池：每个 surface 最多 4 个 shm buffer，`wl_buffer.release` 事件
   标记空闲；全部忙时跳帧。
-- 候选栏为圆角矩形。`Orientation=horizontal` 时单行
-  横排，`vertical` 时纵向列表；选中项为强调色圆角矩形 + 白字，未选中候选的
-  数字用 0.76 倍字号和次级色；候选注释（如青简译文）用 0.82 倍字号显示在
-  候选词右侧，选中项使用半透明白色；aux 不参与布局。`hasNext` 时横向
-  模式在右侧、纵向模式在底部绘制分隔线与 chevron，命中区域单独上报给指针
-  处理器。候选栏与选中项共用同一个圆角半径。
+- `Style=macos / wechat` 映射为 `Skin`；两种皮肤共享布局与绘制代码，只通过
+  `PanelMetrics` 切换间距、编号字号、胶囊内边距和调色板。
+- 候选栏为圆角矩形。`Orientation=horizontal` 时单行横排，`vertical` 时
+  纵向列表；选中项为强调色圆角矩形 + 白字，未选中候选的数字使用次级色；
+  编号字号 macOS 为 0.76 倍、微信风格为 0.86 倍；候选注释（如青简译文）用
+  0.82 倍字号显示在候选词右侧，选中项使用半透明白色；aux 不参与布局。
+  `hasNext` 时横向模式在右侧、纵向模式在底部绘制 chevron，命中区域单独
+  上报给指针处理器；macOS 在 chevron 前画分隔线，微信风格只画灰色 chevron。
+  候选栏与选中项共用同一个圆角半径。
 - 候选方向的优先级与 classicui 一致：`CandidateList::layoutHint()` 为
   `Vertical` / `Horizontal` 时覆盖 `Orientation`，`NotSet` 时才用配置值。
   `buildView()` 把 hint 复制到 `PanelView::layoutHint`，布局函数据此解析；
@@ -126,9 +129,10 @@
 - 启动/`reloadConfig` 时读取一次；同时 `PortalThemeWatcher` 通过
   `fcitx::dbus::Bus` 订阅 `SettingChanged`，系统切换深浅色时立即重建主题并
   重绘，无需重启。portal 返回的嵌套 variant 会循环解包。
-- `AccentColor` 可覆盖强调色。
-- `buildTheme()` 根据深浅色选择调色板：深色使用 `#1C1C1E` 基底与 `#0A84FF`
-  强调色，浅色使用 `#F5F5F7` 基底。
+- `AccentColor` 可覆盖两种皮肤的强调色。
+- `buildTheme()` 根据 `Style` 与深浅色选择调色板：macOS 深色使用 `#1C1C1E`
+  基底、浅色使用 `#F5F5F7` 基底，强调色 `#0A84FF`；微信输入法风格深色使用
+  `#1F1F21` 基底、浅色使用纯白基底，强调色 `#07C160`。
 
 ### 2.7 系统托盘
 
@@ -147,8 +151,9 @@
 
 - `src/settings.cpp` 编译为独立的 `keylume-settings`，使用 GTK4 + libadwaita，
   链接 `src/config.cpp`；addon 本身不链接 GTK。
-- 设置项覆盖 `Config` 的全部字段：排布、主题、字体、强调色、圆角、状态
-  指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，由主题决定。
+- 设置项覆盖 `Config` 的全部字段：样式、排布、主题、字体、强调色、圆角、
+  状态指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，由主题
+  决定。
 - `saveConfig()` 逐行解析现有文件，只替换已知键（大小写不敏感，兼容
   `Layout` 别名），保留注释、未知键和其余格式；缺失键追加到文件末尾。写入
   同目录临时文件后 `rename()`，并尽量保留原文件权限，避免 addon 读到半截
