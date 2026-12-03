@@ -469,8 +469,9 @@ void fillRoundedGradient(cairo_t *cr, double x, double y, double w, double h,
         return;
     }
     roundedRect(cr, x, y, w, h, radius);
+    // 与原主题的 135° 渐变方向一致：左上为起点，右下为终点。
     cairo_pattern_t *pattern =
-        cairo_pattern_create_linear(x, y + h, x + w, y);
+        cairo_pattern_create_linear(x, y, x + w, y + h);
     cairo_pattern_add_color_stop_rgba(pattern, 0, from.r, from.g, from.b,
                                       from.a);
     cairo_pattern_add_color_stop_rgba(pattern, 1, to.r, to.g, to.b, to.a);
@@ -608,9 +609,11 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
         if (vertical) {
             int rectX = insets.left + m.barPad;
             int rectY = layout.candY + m.barPad;
+            // 竖排高亮应铺满候选栏内部宽度，而不是只包住文字。
+            const int rectW = std::max(1, contentWidth - m.barPad * 2);
             for (size_t i = 0; i < items.size(); ++i) {
                 layout.candRects.push_back(
-                    RectI{rectX, rectY, maxItemWidth, maxItemHeight});
+                    RectI{rectX, rectY, rectW, maxItemHeight});
                 layout.candX.push_back(rectX + m.itemPad);
                 rectY += maxItemHeight + itemGap;
             }

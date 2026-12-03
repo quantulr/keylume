@@ -146,19 +146,22 @@ Theme buildTheme(const Config &config, std::optional<bool> darkOverride) {
     // macOS/微信使用纯色不透明背景与 1px 描边；波奇酱使用奶油渐变、
     // 粉色外层与双层描边。
     if (theme.skin == Skin::Bocchi) {
+        // 这些字段的默认 alpha 为 0，表示「未启用渐变/边框」；显式用
+        // 不透明 fallback 解析颜色，否则实际绘制时会变成全透明。
+        const Rgba opaque{0, 0, 0, 1};
         theme.bg = hexToRgba("#fffbf5", theme.bg);
         theme.bgEnd = hexToRgba("#fff0e8", theme.bg);
         theme.fg = hexToRgba("#302632", theme.fg);
         theme.sub = hexToRgba("#8c6d7a", theme.sub);
         theme.accent = hexToRgba("#ef85a2", theme.accent);
-        theme.highlightStart = hexToRgba("#fbc5d1", theme.highlightStart);
-        theme.highlightEnd = hexToRgba("#f8b8c9", theme.highlightEnd);
+        theme.highlightStart = hexToRgba("#fbc5d1", opaque);
+        theme.highlightEnd = hexToRgba("#f8b8c9", opaque);
         theme.selectedFg = theme.fg;
         theme.selectedSub = theme.sub;
         theme.border = hexToRgba("#d98d9e", theme.border);
-        theme.outerBg = hexToRgba("#f5b8c5", theme.outerBg);
-        theme.outerBorder = hexToRgba("#754d56", theme.outerBorder);
-        theme.innerBorder = hexToRgba("#ffe2e3", theme.innerBorder);
+        theme.outerBg = hexToRgba("#f5b8c5", opaque);
+        theme.outerBorder = hexToRgba("#754d56", opaque);
+        theme.innerBorder = hexToRgba("#ffe2e3", opaque);
     } else if (theme.skin == Skin::WeChat) {
         // 微信输入法：白/灰/绿配色，选中项使用微信绿胶囊。
         theme.selectedFg = Rgba{1.0, 1.0, 1.0, 1.0};
