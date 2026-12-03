@@ -25,6 +25,7 @@
 #include <fcitx/inputpanel.h>
 #include <fcitx/statusarea.h>
 #include <fcitx/text.h>
+#include <fcitx/userinterfacemanager.h>
 
 #include "notificationitem_public.h"
 #include "waylandim_public.h"
@@ -37,7 +38,7 @@ KeylumeUI::KeylumeUI(fcitx::Instance *instance) : instance_(instance) {
     theme_ = buildTheme(config_);
     backend_ = std::make_unique<WaylandBackend>();
     backend_->setTheme(theme_);
-    backend_->setStatusVisible(config_.showStatus);
+    backend_->setStatusVisible(config_.enabled && config_.showStatus);
     backend_->setWheelPaging(config_.wheelForPaging);
 
     auto *waylandAddon = instance_->addonManager().addon("wayland", true);
@@ -149,6 +150,10 @@ void KeylumeUI::setTrayIconEnabled(bool enabled) {
 
 void KeylumeUI::update(fcitx::UserInterfaceComponent component,
                        fcitx::InputContext *inputContext) {
+    if (!config_.enabled) {
+        hidePanel();
+        return;
+    }
     if (!inputContext) {
         hidePanel();
         return;
@@ -163,19 +168,31 @@ void KeylumeUI::update(fcitx::UserInterfaceComponent component,
 
 void KeylumeUI::suspend() {
     hidePanel();
+    if (backend_) {
+        backend_->setStatusVisible(false);
+    }
     setTrayIconEnabled(false);
 }
 
 void KeylumeUI::resume() {
+    if (!config_.enabled) {
+        return;
+    }
     // 与 classicui 一样在 resume 中启用托盘。此时 addon 加载已完成，
     // 不会触发 AddonManager::loadAddons 的不可重入保护。
     setTrayIconEnabled(true);
+    backend_->setStatusVisible(config_.showStatus);
     refreshStatus();
 }
 
 void KeylumeUI::applyTheme(std::optional<bool> darkOverride) {
     theme_ = buildTheme(config_, darkOverride);
     backend_->setTheme(theme_);
+    if (!config_.enabled) {
+        backend_->setStatusVisible(false);
+        hidePanel();
+        return;
+    }
     backend_->setStatusVisible(config_.showStatus);
     refreshStatus();
     if (auto *inputContext = instance_->mostRecentInputContext()) {
@@ -184,8 +201,14 @@ void KeylumeUI::applyTheme(std::optional<bool> darkOverride) {
 }
 
 void KeylumeUI::reloadConfig() {
+    const bool wasEnabled = config_.enabled;
     config_ = loadConfig();
     backend_->setWheelPaging(config_.wheelForPaging);
+    if (config_.enabled != wasEnabled) {
+        // 重新评估 UI 可用性：关闭时切到下一个 UI（通常是 classicui），
+        // 重新开启时切回 keylume。两者都不需要重启 fcitx5。
+        instance_->userInterfaceManager().updateAvailability();
+    }
     applyTheme();
 }
 
@@ -266,12 +289,19 @@ void KeylumeUI::onWaylandReady() {
 }
 
 void KeylumeUI::refreshStatus() {
+    if (!config_.enabled || !backend_) {
+        return;
+    }
     auto [text, active] = statusInfo(instance_->mostRecentInputContext());
     backend_->setStatus(text, active);
 }
 
 void KeylumeUI::refreshPanel(fcitx::InputContext *inputContext) {
-    if (!attached_ || !backend_) {
+    if (!config_.enabled || !attached_ || !backend_) {
+        hidePanel();
+        return;
+    }
+    if (!inputContext) {
         hidePanel();
         return;
     }

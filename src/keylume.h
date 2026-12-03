@@ -39,7 +39,7 @@ public:
 
     void update(fcitx::UserInterfaceComponent component,
                 fcitx::InputContext *inputContext) override;
-    bool available() override { return true; }
+    bool available() override { return config_.enabled; }
     void suspend() override;
     void resume() override;
     void reloadConfig() override;

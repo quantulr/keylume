@@ -159,6 +159,7 @@ fcitx5 -r -u keylume -D
 
 窗口使用侧边栏布局，窄窗口下自动折叠为「列表 → 内容」的导航页：
 
+- 通用：启用/停用 keylume 面板（停用后自动回退到 classicui）；
 - 候选栏：主题、候选排布、外观、候选字体、圆角半径、自定义强调色；
 - 状态指示器：显示开关、位置、宽度、高度、边距、状态字体；
 - 交互：滚轮翻页；
@@ -175,6 +176,8 @@ fcitx5 -r -u keylume -D
 手工编辑；保存后同样会被自动重载。
 
 ```ini
+# 是否启用 keylume 面板；false 时自动回退到 classicui
+Enabled=true
 # 主题：macos（默认，中性圆角候选栏） / wechat（微信输入法风格）
 Style=macos
 # horizontal（默认，单行横排） / vertical（纵向列表）

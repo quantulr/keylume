@@ -39,8 +39,12 @@
 - `data/keylume.conf`：`Category=UI`、`UIPriority=100`。
 - `UserInterfaceManager::load()` 按 UIPriority 降序选择第一个
   `available()` 为 true 的 UI（见 fcitx5 `src/lib/fcitx/userinterfacemanager.cpp`）。
-- `available()` 恒为 true：Wayland 连接晚到时，UI 仍可被选中，连接建立后由
-  `onReady` 刷新；未连接时所有操作安全地 no-op。
+- `available()` 返回配置中的 `Enabled`：关闭时 `UserInterfaceManager`
+  会跳过 keylume 并回退到下一个可用 UI（通常是 classicui），重新开启时
+  切回 keylume；两种切换都无需重启 fcitx5。回退依赖 UI 自动选择；如果
+  启动时用 `-u keylume` 强制指定，候选列表里只有 keylume，停用后不会自动
+  出现其他 UI。Wayland 连接晚到时 UI 仍可被选中，连接建立后由 `onReady`
+  刷新；未连接时所有操作安全地 no-op。
 
 ### 2.2 候选窗
 
@@ -152,9 +156,12 @@
 - 窗口使用 `AdwNavigationSplitView` + `AdwSidebar`（libadwaita ≥ 1.9）
   的侧边栏布局，每个分区对应一个 `AdwPreferencesPage`；`AdwBreakpoint`
   在窗口宽度低于 640sp 时折叠为导航页，并把侧边栏切换为 page 模式。
-- 设置项覆盖 `Config` 的全部字段：主题、排布、外观、字体、强调色、圆角、
-  状态指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，由主题与
-  外观决定。
+- 「通用」页提供 `Enabled` 总开关。保存后 addon 通过 inotify 重载配置；
+  开关状态变化时调用 `UserInterfaceManager::updateAvailability()`，
+  停用时自动回退到 classicui，重新启用时切回 keylume。
+- 设置项覆盖 `Config` 的全部字段：启用开关、主题、排布、外观、字体、强调色、
+  圆角、状态指示器开关/位置/尺寸/边距、滚轮翻页。强调色关闭时写入空值，由
+  主题与外观决定。
 - `saveConfig()` 逐行解析现有文件，只替换已知键（大小写不敏感，兼容
   `Layout` 别名），保留注释、未知键和其余格式；缺失键追加到文件末尾。写入
   同目录临时文件后 `rename()`，并尽量保留原文件权限，避免 addon 读到半截

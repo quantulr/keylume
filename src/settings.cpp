@@ -41,6 +41,7 @@ struct SectionInfo {
 };
 
 constexpr SectionInfo kSections[] = {
+    {"general", "通用", "preferences-system-symbolic"},
     {"candidates", "候选栏", "applications-graphics-symbolic"},
     {"status", "状态指示器", "video-display-symbolic"},
     {"interaction", "交互", "input-mouse-symbolic"},
@@ -57,6 +58,7 @@ struct SettingsState {
     AdwWindowTitle *contentTitle = nullptr;
     Config config;
 
+    GtkWidget *enabledRow = nullptr;
     GtkWidget *styleRow = nullptr;
     GtkWidget *orientationRow = nullptr;
     GtkWidget *themeRow = nullptr;
@@ -235,6 +237,8 @@ void showError(const char *heading, const std::string &message) {
 
 void onSaveClicked(GtkButton *, gpointer) {
     Config config = g_state.config;
+    config.enabled =
+        adw_switch_row_get_active(ADW_SWITCH_ROW(g_state.enabledRow));
 
     const std::string style =
         selectedOption(g_state.styleRow, kStyleValues, "macos");
@@ -369,6 +373,23 @@ void activate(GtkApplication *app, gpointer) {
                                   GTK_STACK_TRANSITION_TYPE_CROSSFADE);
     gtk_stack_set_transition_duration(GTK_STACK(stack), 150);
 
+    AdwPreferencesPage *generalPage =
+        ADW_PREFERENCES_PAGE(adw_preferences_page_new());
+    AdwPreferencesGroup *general = ADW_PREFERENCES_GROUP(
+        adw_preferences_group_new());
+    adw_preferences_group_set_title(general, "面板");
+    adw_preferences_group_set_description(
+        general, "关闭后 keylume 会停用，保存后立即回退到 classicui。");
+
+    g_state.enabledRow = createSwitchRow(
+        "启用 keylume 面板",
+        "关闭后不显示候选窗和状态指示器；重新开启会立即切回 keylume。",
+        config.enabled);
+    adw_preferences_group_add(general, g_state.enabledRow);
+    adw_preferences_page_add(generalPage, general);
+    gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(generalPage),
+                        kSections[0].name);
+
     AdwPreferencesPage *candidatesPage =
         ADW_PREFERENCES_PAGE(adw_preferences_page_new());
 
@@ -428,7 +449,7 @@ void activate(GtkApplication *app, gpointer) {
     }
     adw_preferences_page_add(candidatesPage, appearance);
     gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(candidatesPage),
-                        kSections[0].name);
+                        kSections[1].name);
 
     AdwPreferencesPage *statusPage =
         ADW_PREFERENCES_PAGE(adw_preferences_page_new());
@@ -460,7 +481,7 @@ void activate(GtkApplication *app, gpointer) {
     }
     adw_preferences_page_add(statusPage, status);
     gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(statusPage),
-                        kSections[1].name);
+                        kSections[2].name);
 
     AdwPreferencesPage *interactionPage =
         ADW_PREFERENCES_PAGE(adw_preferences_page_new());
@@ -472,7 +493,7 @@ void activate(GtkApplication *app, gpointer) {
     adw_preferences_group_add(interaction, g_state.wheelRow);
     adw_preferences_page_add(interactionPage, interaction);
     gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(interactionPage),
-                        kSections[2].name);
+                        kSections[3].name);
 
     AdwPreferencesPage *configPage =
         ADW_PREFERENCES_PAGE(adw_preferences_page_new());
@@ -486,7 +507,7 @@ void activate(GtkApplication *app, gpointer) {
     adw_preferences_group_add(about, GTK_WIDGET(configRow));
     adw_preferences_page_add(configPage, about);
     gtk_stack_add_named(GTK_STACK(stack), GTK_WIDGET(configPage),
-                        kSections[3].name);
+                        kSections[4].name);
 
     g_signal_connect(g_state.showStatusRow, "notify::active",
                      G_CALLBACK(onShowStatusChanged), nullptr);
