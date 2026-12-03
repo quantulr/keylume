@@ -119,6 +119,10 @@ constexpr PanelMetrics kBocchiMetrics{
     .commentScale = 0.72,
 };
 
+// 竖排候选使用原主题更紧凑的行距。
+constexpr int kBocchiVerticalItemGap = 2;
+constexpr int kBocchiVerticalItemPadY = 5;
+
 const PanelMetrics &panelMetrics(Skin skin) {
     switch (skin) {
     case Skin::WeChat:
@@ -498,6 +502,8 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
         makeScaledFont(theme.font, m.commentScale);
     const bool vertical = resolveVerticalCandidates(view, theme);
     const PanelInsets insets = bocchiInsets(vertical);
+    const int itemGap = vertical ? kBocchiVerticalItemGap : m.itemGap;
+    const int itemPadY = vertical ? kBocchiVerticalItemPadY : m.itemPad;
 
     struct ItemMeasure {
         int width = 0;
@@ -524,10 +530,11 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
         ItemMeasure item;
         item.width = label.w + (candidate.label.empty() ? 0 : m.labelGap) +
                      std::max(text.w, comment.w) + m.itemPad * 2;
+        // 竖排不套用横排的两行最小高度，否则每个候选项之间会出现大片空白。
         item.height =
             std::max({label.h, wordHeight,
-                      hasComments ? m.barMinHeight : 0}) +
-            m.itemPad * 2;
+                      (hasComments && !vertical) ? m.barMinHeight : 0}) +
+            itemPadY * 2;
         maxItemWidth = std::max(maxItemWidth, item.width);
         maxItemHeight = std::max(maxItemHeight, item.height);
         items.push_back(item);
@@ -555,11 +562,11 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
         if (vertical) {
             candWidth = maxItemWidth + m.barPad * 2;
             candHeight = m.barPad * 2 + items.size() * maxItemHeight +
-                         (items.size() - 1) * m.itemGap;
+                         (items.size() - 1) * itemGap;
         } else {
             // 横排固定单行，不做自动换行；超宽部分由 900px 上限裁剪。
             candWidth = m.barPad * 2 +
-                        (items.size() - 1) * m.itemGap;
+                        (items.size() - 1) * itemGap;
             for (const auto &item : items) {
                 candWidth += item.width;
             }
@@ -605,7 +612,7 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
                 layout.candRects.push_back(
                     RectI{rectX, rectY, maxItemWidth, maxItemHeight});
                 layout.candX.push_back(rectX + m.itemPad);
-                rectY += maxItemHeight + m.itemGap;
+                rectY += maxItemHeight + itemGap;
             }
         } else {
             int rectX = insets.left + m.barPad;
@@ -798,7 +805,8 @@ void paintBocchiPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
         const int labelX = rect.x + m.itemPad;
         const int textX =
             labelX + label.w + (candidate.label.empty() ? 0 : m.labelGap);
-        const int textY = rect.y + m.itemPad;
+        const int textY =
+            rect.y + (vertical ? kBocchiVerticalItemPadY : m.itemPad);
         // 序号与第一行主文本垂直居中对齐，而不是相对整个两行候选居中。
         const int labelY = textY + (text.h - label.h) / 2;
         const int textWidth =
