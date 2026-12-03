@@ -503,6 +503,12 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
         int width = 0;
         int height = 0;
     };
+    // 没有候选注释时按单行高度排版，不为不存在的第二行预留空间。
+    const bool hasComments =
+        std::any_of(view.candidates.begin(), view.candidates.end(),
+                    [](const CandidateView &candidate) {
+                        return !candidate.comment.empty();
+                    });
     std::vector<ItemMeasure> items;
     items.reserve(view.candidates.size());
     int maxItemWidth = 0;
@@ -518,8 +524,10 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
         ItemMeasure item;
         item.width = label.w + (candidate.label.empty() ? 0 : m.labelGap) +
                      std::max(text.w, comment.w) + m.itemPad * 2;
-        item.height = std::max({label.h, wordHeight, m.barMinHeight}) +
-                      m.itemPad * 2;
+        item.height =
+            std::max({label.h, wordHeight,
+                      hasComments ? m.barMinHeight : 0}) +
+            m.itemPad * 2;
         maxItemWidth = std::max(maxItemWidth, item.width);
         maxItemHeight = std::max(maxItemHeight, item.height);
         items.push_back(item);
