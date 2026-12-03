@@ -21,8 +21,9 @@ using keylume::Config;
 
 constexpr const char *kDefaultAccent = "#0A84FF";
 
-const char *const kStyleValues[] = {"macos", "wechat", nullptr};
-const char *const kStyleLabels[] = {"macOS 圆角候选栏", "微信输入法", nullptr};
+const char *const kStyleValues[] = {"macos", "wechat", "bocchi", nullptr};
+const char *const kStyleLabels[] = {"macOS 圆角候选栏", "微信输入法",
+                                    "波奇酱", nullptr};
 
 const char *const kOrientationValues[] = {"horizontal", "vertical", nullptr};
 const char *const kOrientationLabels[] = {"横排", "竖排", nullptr};
@@ -400,7 +401,9 @@ void activate(GtkApplication *app, gpointer) {
         appearance, "候选栏由 keylume 直接绘制到 Wayland popup surface。");
 
     g_state.styleRow = createComboRow(
-        "主题", "macOS 使用系统蓝，微信输入法使用白/灰/绿配色和绿色选中胶囊。",
+        "主题",
+        "macOS 使用系统蓝，微信输入法使用白/灰/绿配色，波奇酱使用粉色双层边框"
+        "（仅浅色）。",
         kStyleLabels, kStyleValues, config.style.c_str());
     g_state.orientationRow = createComboRow(
         "候选排布", "输入法引擎指定排布时（例如青简的 layout）以引擎为准。",

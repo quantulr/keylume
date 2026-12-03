@@ -2,18 +2,19 @@
 
 pkgname=keylume
 pkgver=0.2.0
-pkgrel=4
+pkgrel=7
 pkgdesc="Wayland-native fcitx5 input method panel"
 arch=('x86_64')
 license=('LGPL-2.1-or-later')
 depends=('fcitx5' 'cairo' 'pango' 'wayland' 'glib2' 'gtk4' 'libadwaita')
 makedepends=('pkgconf' 'wayland-protocols')
 source=("$pkgname-$pkgver.tar.gz")
-sha256sums=('0b0f10e960e0abe9de06d88822e0dc8f6adea46d0efdd3a541192aa679abaf11')
+sha256sums=('ab366fe12afc530449ebb5ad7dd9fb48b6d5fe859ea795a99498360e846d80f0')
 
 build() {
   cd "$pkgname-$pkgver"
-  ./scripts/build-dev.sh
+  # 打包后从系统目录加载主题，避免把 makepkg 的 $srcdir 编进二进制。
+  KEYLUME_THEME_DIR=/usr/share/keylume/themes ./scripts/build-dev.sh
 }
 
 package() {
@@ -29,6 +30,9 @@ package() {
     "$pkgdir/usr/share/applications/io.github.quantulr.Keylume.Settings.desktop"
   install -Dm644 data/keylume.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/keylume.svg"
+
+  install -d "$pkgdir/usr/share/keylume"
+  cp -a data/themes "$pkgdir/usr/share/keylume/"
 
   install -Dm644 README.md \
     "$pkgdir/usr/share/doc/$pkgname/README.md"

@@ -14,7 +14,8 @@ namespace keylume {
 struct Config {
     // 是否启用 keylume UI；关闭后 fcitx5 自动回退到下一个可用 UI。
     bool enabled = true;
-    // 主题：macos（中性圆角候选栏，默认） / wechat（微信输入法风格）
+    // 主题：macos（中性圆角候选栏，默认） / wechat（微信输入法风格） /
+    //       bocchi（波奇酱，仅浅色）
     std::string style = "macos";
     // horizontal（默认） / vertical；引擎的 CandidateLayoutHint 优先于此值。
     std::string orientation = "horizontal";

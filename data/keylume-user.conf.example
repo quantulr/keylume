@@ -4,7 +4,8 @@
 # 是否启用 keylume 面板；false 时自动回退到 classicui
 Enabled=true
 
-# 主题：macos（默认，中性圆角候选栏） / wechat（微信输入法风格）
+# 主题：macos（默认，中性圆角候选栏） / wechat（微信输入法风格） /
+#       bocchi（波奇酱，仅浅色）
 Style=macos
 
 # horizontal（默认） / vertical
@@ -17,7 +18,7 @@ Theme=auto
 
 Font=Noto Sans CJK SC 10
 StatusFont=Noto Sans CJK SC Bold 9
-# 可选；留空时使用当前主题的默认强调色（macOS 蓝 / 微信绿）
+# 可选；留空时使用当前主题的默认强调色（macOS 蓝 / 微信绿 / 波奇酱玫瑰粉）
 # AccentColor=#0A84FF
 CornerRadius=8
 

@@ -91,6 +91,8 @@ Config loadConfig() {
                 config.style = "macos";
             } else if (v == "wechat" || v == "weixin" || v == "wx") {
                 config.style = "wechat";
+            } else if (v == "bocchi") {
+                config.style = "bocchi";
             }
         } else if (key == "orientation" || key == "layout") {
             auto v = toLower(value);

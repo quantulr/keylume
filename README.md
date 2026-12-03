@@ -12,8 +12,8 @@ Wayland 连接：
 - **系统托盘**：复用 fcitx5 的 `notificationitem` addon，由 keylume 在 `resume()`
   时启用，显示当前输入法图标、菜单与滚轮切换。
 - **渲染**：Cairo + Pango + `wl_shm`，addon 不引入 Qt/GTK 运行时。
-- **主题**：内置 `macos` 与 `wechat` 两种主题，后者使用微信输入法的白/灰/绿
-  配色与绿色选中胶囊。
+- **主题**：内置 `macos`、`wechat` 与 `bocchi`（波奇酱）三种主题；`bocchi`
+  使用粉色双层边框、奶油渐变和角色装饰，仅提供浅色外观。
 - **设置窗口**：独立的 `keylume-settings`（GTK4 + libadwaita），保存后
   addon 通过 inotify 自动重载配置，无需重启 fcitx5。
 
@@ -147,9 +147,9 @@ fcitx5 -r -u keylume -D
 
 安装内容还包括 `/usr/bin/keylume-settings`、桌面入口和图标。完全卸载：删除
 `/usr/lib/fcitx5/libkeylume.so`、`/usr/share/fcitx5/addon/keylume.conf`、
-`/usr/bin/keylume-settings`、`/usr/share/applications/io.github.quantulr.Keylume.Settings.desktop`
-与 `/usr/share/icons/hicolor/scalable/apps/keylume.svg`，然后用
-`fcitx5 -r -u classicui -D` 回滚。
+`/usr/bin/keylume-settings`、`/usr/share/applications/io.github.quantulr.Keylume.Settings.desktop`、
+`/usr/share/icons/hicolor/scalable/apps/keylume.svg` 与
+`/usr/share/keylume/themes`，然后用 `fcitx5 -r -u classicui -D` 回滚。
 
 ## 配置
 
@@ -178,7 +178,8 @@ fcitx5 -r -u keylume -D
 ```ini
 # 是否启用 keylume 面板；false 时自动回退到 classicui
 Enabled=true
-# 主题：macos（默认，中性圆角候选栏） / wechat（微信输入法风格）
+# 主题：macos（默认，中性圆角候选栏） / wechat（微信输入法风格） /
+#       bocchi（波奇酱，仅浅色）
 Style=macos
 # horizontal（默认，单行横排） / vertical（纵向列表）
 # 引擎通过 CandidateLayoutHint 指定排布时以引擎为准（青简的 layout 就是这样），
@@ -188,7 +189,7 @@ Orientation=horizontal
 Theme=auto
 Font=Noto Sans CJK SC 10
 StatusFont=Noto Sans CJK SC Bold 9
-# 可选；留空时使用当前主题的默认强调色（macOS 蓝 / 微信绿）
+# 可选；留空时使用当前主题的默认强调色（macOS 蓝 / 微信绿 / 波奇酱玫瑰粉）
 # AccentColor=#0A84FF
 CornerRadius=8
 
@@ -207,18 +208,23 @@ WheelForPaging=true
 滚动滚轮（`WheelForPaging=true`）。排布优先级与 classicui 相同：引擎通过
 `CandidateList::layoutHint()`（`CandidateLayoutHint`）指定方向时覆盖
 `Orientation`，只有 `NotSet` 才使用配置值；青简的横排/竖排设置由此生效。
-两种主题共享排布与交互：
+三种主题共享候选方向与交互：
 
 - `Style=macos`（默认）：中性配色，选中项为系统蓝圆角矩形、白字白数字，
   未选中候选使用小号灰数字。
 - `Style=wechat`：微信输入法风格。浅色外观为纯白背景，深色外观为深灰背景，
   强调色默认微信绿 `#07C160`；选中项为绿色胶囊、白字白数字，候选编号字号
   略大、候选间距更宽。
+- `Style=bocchi`：波奇酱主题。粉色双层边框、奶油渐变背景与玫瑰色强调色，
+  候选译文显示在候选词下方；横排固定单行。窗口周围绘制音箱、人物、
+  音频线、星星和音符，竖排时人物位于窗口左侧。该主题只有浅色外观，
+  `Theme=dark/auto` 会被忽略。素材来自青简，授权信息见
+  `data/themes/bocchi/README.md`。
 
-候选注释（如青简的译文）以更小字号和次级色显示在候选词右侧，选中项使用
-半透明白色；aux 不显示，预编辑交给 compositor 内联渲染。背景为纯色不透明，
-面板与选中项共用同一个 `CornerRadius`，不使用渐变或背景模糊。`AccentColor`
-可覆盖两种主题的强调色。
+候选注释（如青简的译文）在 `macos`/`wechat` 中以更小字号显示在候选词右侧，
+在 `bocchi` 中显示在候选词下方。`macos`/`wechat` 使用纯色不透明背景，
+`bocchi` 使用不透明渐变和双层描边；面板不做背景模糊。`AccentColor`
+可覆盖三种主题的强调色。aux 不显示，预编辑交给 compositor 内联渲染。
 
 `Theme=auto`（外观跟随系统）通过 `org.freedesktop.portal.Settings` 读取
 `org.freedesktop.appearance color-scheme`；读取失败时回退深色。同时监听 portal
@@ -250,8 +256,9 @@ busctl --user call org.fcitx.Fcitx5 /controller \
   不提供这两个全局时回退到整数 buffer scale。
 - 多输出不同缩放：面板在重建 surface 时使用最近一次 `preferred_scale`，
   随后由新 output 的事件纠正，首次绘制可能有极短过渡。
-- 无动画；面板使用纯色不透明背景与统一圆角的 1px 描边，不做渐变、
-  毛玻璃或背景模糊。
+- 无动画。`macos`/`wechat` 使用纯色不透明背景与统一圆角的 1px 描边；
+  `bocchi` 使用奶油渐变、双层描边和静态装饰图。三种主题都不做毛玻璃或
+  背景模糊。
 - 候选窗支持横排（默认）与竖排；候选栏不绘制展开/翻页按钮，翻页使用
   引擎的翻页键或候选栏上的滚轮。候选窗不是键盘焦点，不拦截键盘。
 - 面板不渲染 aux 和面板内预编辑（preedit 由 compositor 内联显示）；
@@ -289,6 +296,7 @@ data/
   keylume-user.conf.example
   io.github.quantulr.Keylume.Settings.desktop
   keylume.svg       设置窗口图标
+  themes/bocchi/    波奇酱主题素材与授权说明
 scripts/            构建与暂存脚本
 docs/architecture.md
 ```
@@ -301,4 +309,8 @@ docs/architecture.md
   fcitx5 5.1.24（LGPL-2.1-or-later），仅用于与 fcitx5 内部接口/ABI 对齐。
 - `protocols/input-method-unstable-v2.xml` 来自 fcitx5 / wayland-protocols。
 - `protocols/wlr-layer-shell-unstable-v1.xml` 来自 wlr-protocols（MIT）。
+- `data/themes/bocchi/` 的配色、布局与素材来自青简
+  `qingjian-themes/examples/bocchi`；`theme.json` 与 SVG 为
+  GPL-3.0-or-later，人物形象权利归原作者与 Aniplex，不随 GPL 授出。
+  详见该目录下的 `README.md` 与 `source/README.md`。
 - 为兼容 C++，`namespace` 参数已重命名为 `namespace_`，不影响线协议。

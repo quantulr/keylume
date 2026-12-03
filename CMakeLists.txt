@@ -129,6 +129,8 @@ target_link_libraries(keylume PRIVATE
     m)
 
 target_compile_options(keylume PRIVATE -Wall -Wextra)
+target_compile_definitions(keylume PRIVATE
+    KEYLUME_THEME_DIR="${CMAKE_INSTALL_FULL_DATADIR}/keylume/themes")
 
 add_executable(keylume-settings
     src/settings.cpp
@@ -151,3 +153,5 @@ install(FILES data/io.github.quantulr.Keylume.Settings.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 install(FILES data/keylume.svg
         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+install(DIRECTORY data/themes
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/keylume")

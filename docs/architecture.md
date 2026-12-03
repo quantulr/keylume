@@ -96,22 +96,31 @@
 - Pango 负责字体与中文回退。默认字体 `Noto Sans CJK SC 10`。
 - Buffer 池：每个 surface 最多 4 个 shm buffer，`wl_buffer.release` 事件
   标记空闲；全部忙时跳帧。
-- `Style=macos / wechat` 映射为 `Skin`；两种主题共享布局与绘制代码，只通过
-  `PanelMetrics` 切换间距、编号字号、胶囊内边距和调色板。
+- `Style=macos / wechat / bocchi` 映射为 `Skin`；前两种主题共享布局与绘制
+  代码，只通过 `PanelMetrics` 切换间距、编号字号、胶囊内边距和调色板。
+  `bocchi` 使用独立布局与绘制分支：
+  - surface 比候选窗口更大，四周留出装饰区；音频线、音箱、人物、星星、
+    拨片和音符从 `data/themes/bocchi/images/` 的 PNG 绘制。
+  - 窗口使用粉色外层、奶油渐变内层与双层描边；候选编号在左，候选词与
+    注释分两行显示。
+  - 横排固定单行；竖排人物位于窗口左侧，装饰散在四周。
+  - 页面几何仍由 `computePanelLayout()` 计算；候选矩形包含装饰偏移，
+    点击命中沿用同一组 `candRects`。
 - 候选栏为圆角矩形。`Orientation=horizontal` 时单行横排，`vertical` 时
-  纵向列表；选中项为强调色圆角矩形 + 白字，未选中候选的数字使用次级色；
-  编号字号 macOS 为 0.76 倍、微信风格为 0.86 倍；候选注释（如青简译文）用
-  0.82 倍字号显示在候选词右侧，选中项使用半透明白色；aux 不参与布局。
-  候选栏不绘制展开或翻页按钮，翻页由引擎的翻页键或滚轮完成。候选栏与
-  选中项共用同一个圆角半径。
+  纵向列表；`macos`/`wechat` 的选中项为强调色圆角矩形 + 白字，未选中候选
+  的数字使用次级色；编号字号 macOS 为 0.76 倍、微信风格为 0.86 倍；候选
+  注释（如青简译文）用 0.82 倍字号显示在候选词右侧。`bocchi` 的注释显示在
+  候选词下方，选中项使用玫瑰色渐变和深色文字。候选栏不绘制展开或翻页
+  按钮，翻页由引擎的翻页键或滚轮完成。
 - 候选方向的优先级与 classicui 一致：`CandidateList::layoutHint()` 为
   `Vertical` / `Horizontal` 时覆盖 `Orientation`，`NotSet` 时才用配置值。
   `buildView()` 把 hint 复制到 `PanelView::layoutHint`，布局函数据此解析；
   青简的 `layout` 配置由其 fcitx5 引擎转换成该 hint，因此无需读取青简的
   `~/.config/qingjian/config.toml`。
-- 候选栏最大宽度为 900px 逻辑像素，超出部分裁剪，避免异常超宽 buffer。
-- 背景、选中高亮与边框由同一套 cairo 绘制；使用纯色不透明背景与 1px 描边，
-  不使用渐变，也不做背景模糊。
+- 三种主题的候选栏最大宽度均为 900px；`bocchi` 横排固定单行，超出部分
+  会被裁剪。单个候选自身超过 900px 时同样会被裁剪。
+- `macos`/`wechat` 使用纯色不透明背景与 1px 描边；`bocchi` 使用不透明
+  渐变与双层描边。所有主题都不做背景模糊。
 
 ### 2.5 输入与交互
 
@@ -130,11 +139,12 @@
 - 启动/`reloadConfig` 时读取一次；同时 `PortalThemeWatcher` 通过
   `fcitx::dbus::Bus` 订阅 `SettingChanged`，系统切换深浅色时立即重建调色板并
   重绘，无需重启。portal 返回的嵌套 variant 会循环解包。
-- `AccentColor` 可覆盖两种主题的强调色。
+- `AccentColor` 可覆盖三种主题的强调色；`bocchi` 下会同时替换选中项渐变。
 - `buildTheme()` 根据 `Style`（主题）与 `Theme`（外观）选择调色板：
   macOS 深色使用 `#1C1C1E` 基底、浅色使用 `#F5F5F7` 基底，强调色
   `#0A84FF`；微信输入法风格深色使用 `#1F1F21` 基底、浅色使用纯白基底，
-  强调色 `#07C160`。
+  强调色 `#07C160`；`bocchi` 固定浅色，使用奶油渐变、粉色外层和
+  玫瑰色 `#EF85A2` 强调色。
 
 ### 2.7 系统托盘
 

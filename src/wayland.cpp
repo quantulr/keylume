@@ -9,12 +9,15 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fcntl.h>
 #include <memory>
 #include <string>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <unordered_map>
 #include <vector>
 
 #include <cairo/cairo.h>
@@ -47,6 +50,10 @@ namespace {
 constexpr int kStatusBufferScale = 2;
 // 候选栏最大逻辑宽度。
 constexpr int kMaxPanelWidth = 900;
+
+#ifndef KEYLUME_THEME_DIR
+#define KEYLUME_THEME_DIR "/usr/share/keylume/themes"
+#endif
 
 struct PanelMetrics {
     int barPad;
@@ -96,8 +103,32 @@ constexpr PanelMetrics kWeChatMetrics{
     .commentScale = 0.82,
 };
 
+constexpr PanelMetrics kBocchiMetrics{
+    .barPad = 18,
+    .itemPad = 10,
+    .itemGap = 8,
+    .labelGap = 7,
+    .commentGap = 2,
+    .barMinHeight = 54,
+    .barExtraHeight = 18,
+    .pillInset = 4,
+    .rowGap = 8,
+    .overlayPadX = 18,
+    .overlayPadY = 10,
+    .labelScale = 0.82,
+    .commentScale = 0.72,
+};
+
 const PanelMetrics &panelMetrics(Skin skin) {
-    return skin == Skin::WeChat ? kWeChatMetrics : kMacMetrics;
+    switch (skin) {
+    case Skin::WeChat:
+        return kWeChatMetrics;
+    case Skin::Bocchi:
+        return kBocchiMetrics;
+    case Skin::MacOS:
+        break;
+    }
+    return kMacMetrics;
 }
 
 struct TextSize {
@@ -204,7 +235,17 @@ struct PanelLayout {
     // 候选栏与 overlay 的宽度。
     int candBarWidth = 0;
     int overlayWidth = 0;
+    // 主题窗口在 surface 内的位置；波奇酱主题周围需要留出装饰空间。
+    int panelX = 0;
+    int panelY = 0;
+    int panelW = 0;
+    int panelH = 0;
 };
+
+PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
+                                     const Theme &theme);
+void paintBocchiPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
+                      const PanelLayout &layout);
 
 // 与 classicui 相同的优先级：引擎的 layoutHint 覆盖配置默认值。
 bool resolveVerticalCandidates(const PanelView &view, const Theme &theme) {
@@ -221,6 +262,9 @@ bool resolveVerticalCandidates(const PanelView &view, const Theme &theme) {
 
 PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
                                const Theme &theme) {
+    if (theme.skin == Skin::Bocchi) {
+        return computeBocchiPanelLayout(cr, view, theme);
+    }
     const auto &m = panelMetrics(theme.skin);
     PanelLayout layout;
     PangoFontDescription *labelDesc =
@@ -327,6 +371,245 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
     } else if (layout.overlayY >= 0) {
         layout.height = layout.overlayY + layout.overlayH;
     }
+    layout.panelW = layout.width;
+    layout.panelH = layout.height;
+
+    pango_font_description_free(commentDesc);
+    pango_font_description_free(labelDesc);
+    return layout;
+}
+
+std::string themeDir() {
+    static const std::string dir = [] {
+        if (const char *env = std::getenv("KEYLUME_THEME_DIR");
+            env && *env) {
+            return std::string(env);
+        }
+        const char *candidates[] = {
+            KEYLUME_THEME_DIR,
+            "/usr/local/share/keylume/themes",
+            "/usr/share/keylume/themes",
+            "data/themes",
+        };
+        std::error_code ec;
+        for (const char *candidate : candidates) {
+            if (std::filesystem::exists(
+                    std::filesystem::path(candidate) / "bocchi" / "images",
+                    ec)) {
+                return std::string(candidate);
+            }
+        }
+        return std::string(KEYLUME_THEME_DIR);
+    }();
+    return dir;
+}
+
+struct ImageCache {
+    ~ImageCache() {
+        for (auto &[name, surface] : images) {
+            if (surface) {
+                cairo_surface_destroy(surface);
+            }
+        }
+    }
+
+    cairo_surface_t *get(const char *name) {
+        auto iter = images.find(name);
+        if (iter != images.end()) {
+            return iter->second;
+        }
+        const std::string path = themeDir() + "/bocchi/images/" + name + ".png";
+        cairo_surface_t *surface =
+            cairo_image_surface_create_from_png(path.c_str());
+        if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+            cairo_surface_destroy(surface);
+            surface = nullptr;
+        }
+        images.emplace(name, surface);
+        return surface;
+    }
+
+    std::unordered_map<std::string, cairo_surface_t *> images;
+};
+
+ImageCache &imageCache() {
+    static ImageCache cache;
+    return cache;
+}
+
+void drawImage(cairo_t *cr, const char *name, double x, double y, double w,
+               double h) {
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    cairo_surface_t *surface = imageCache().get(name);
+    if (!surface) {
+        return;
+    }
+    const int iw = cairo_image_surface_get_width(surface);
+    const int ih = cairo_image_surface_get_height(surface);
+    if (iw <= 0 || ih <= 0) {
+        return;
+    }
+    cairo_save(cr);
+    cairo_translate(cr, x, y);
+    cairo_scale(cr, w / iw, h / ih);
+    cairo_set_source_surface(cr, surface, 0, 0);
+    cairo_paint(cr);
+    cairo_restore(cr);
+}
+
+void fillRoundedGradient(cairo_t *cr, double x, double y, double w, double h,
+                         double radius, const Rgba &from, const Rgba &to) {
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    roundedRect(cr, x, y, w, h, radius);
+    cairo_pattern_t *pattern =
+        cairo_pattern_create_linear(x, y + h, x + w, y);
+    cairo_pattern_add_color_stop_rgba(pattern, 0, from.r, from.g, from.b,
+                                      from.a);
+    cairo_pattern_add_color_stop_rgba(pattern, 1, to.r, to.g, to.b, to.a);
+    cairo_set_source(cr, pattern);
+    cairo_fill(cr);
+    cairo_pattern_destroy(pattern);
+}
+
+struct PanelInsets {
+    int left;
+    int top;
+    int right;
+    int bottom;
+};
+
+PanelInsets bocchiInsets(bool vertical) {
+    // 横排：音频线四周 + 上方的波奇酱和音箱；竖排：左侧人物。
+    return vertical ? PanelInsets{100, 18, 22, 18}
+                    : PanelInsets{34, 120, 34, 34};
+}
+
+PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
+                                     const Theme &theme) {
+    const auto &m = panelMetrics(theme.skin);
+    PanelLayout layout;
+    PangoFontDescription *labelDesc =
+        makeScaledFont(theme.font, m.labelScale);
+    PangoFontDescription *commentDesc =
+        makeScaledFont(theme.font, m.commentScale);
+    const bool vertical = resolveVerticalCandidates(view, theme);
+    const PanelInsets insets = bocchiInsets(vertical);
+
+    struct ItemMeasure {
+        int width = 0;
+        int height = 0;
+    };
+    std::vector<ItemMeasure> items;
+    items.reserve(view.candidates.size());
+    int maxItemWidth = 0;
+    int maxItemHeight = 0;
+    for (const auto &candidate : view.candidates) {
+        auto label = measureText(cr, labelDesc, candidate.label);
+        auto text = measureText(cr, theme.font, candidate.text);
+        auto comment = measureText(cr, commentDesc, candidate.comment);
+        int wordHeight = text.h;
+        if (!candidate.comment.empty()) {
+            wordHeight += m.commentGap + comment.h;
+        }
+        ItemMeasure item;
+        item.width = label.w + (candidate.label.empty() ? 0 : m.labelGap) +
+                     std::max(text.w, comment.w) + m.itemPad * 2;
+        item.height = std::max({label.h, wordHeight, m.barMinHeight}) +
+                      m.itemPad * 2;
+        maxItemWidth = std::max(maxItemWidth, item.width);
+        maxItemHeight = std::max(maxItemHeight, item.height);
+        items.push_back(item);
+    }
+
+    int overlayHeight = 0;
+    int overlayWidth = 0;
+    int y = 0;
+    if (!view.overlay.empty()) {
+        auto overlay = measureText(cr, theme.font, view.overlay);
+        overlayHeight =
+            std::max(m.barMinHeight, overlay.h + m.overlayPadY * 2);
+        overlayWidth = overlay.w + m.overlayPadX * 2;
+        layout.overlayY = 0;
+        layout.overlayH = overlayHeight;
+        y = overlayHeight;
+    }
+
+    int candHeight = 0;
+    int candWidth = 0;
+    if (!view.candidates.empty()) {
+        if (y > 0) {
+            y += m.rowGap;
+        }
+        if (vertical) {
+            candWidth = maxItemWidth + m.barPad * 2;
+            candHeight = m.barPad * 2 + items.size() * maxItemHeight +
+                         (items.size() - 1) * m.itemGap;
+        } else {
+            // 横排固定单行，不做自动换行；超宽部分由 900px 上限裁剪。
+            candWidth = m.barPad * 2 +
+                        (items.size() - 1) * m.itemGap;
+            for (const auto &item : items) {
+                candWidth += item.width;
+            }
+            candHeight = m.barPad * 2 + maxItemHeight;
+        }
+        layout.candY = y;
+        layout.candH = candHeight;
+    }
+
+    const int minContentWidth = vertical ? 180 : 440;
+    int contentWidth = std::max({overlayWidth, candWidth, minContentWidth});
+    contentWidth = std::min(kMaxPanelWidth, contentWidth);
+    int contentHeight = 0;
+    if (!view.candidates.empty()) {
+        contentHeight = layout.candY + layout.candH;
+    } else if (!view.overlay.empty()) {
+        contentHeight = overlayHeight;
+    }
+    if (contentWidth <= 0 || contentHeight <= 0) {
+        pango_font_description_free(commentDesc);
+        pango_font_description_free(labelDesc);
+        return layout;
+    }
+
+    layout.panelX = insets.left;
+    layout.panelY = insets.top;
+    layout.panelW = contentWidth;
+    layout.panelH = contentHeight;
+    layout.width = contentWidth + insets.left + insets.right;
+    layout.height = contentHeight + insets.top + insets.bottom;
+    layout.candBarWidth = contentWidth;
+    layout.overlayWidth = contentWidth;
+    if (!view.overlay.empty()) {
+        layout.overlayY = insets.top;
+    }
+
+    if (!view.candidates.empty()) {
+        layout.candY = insets.top + layout.candY;
+        if (vertical) {
+            int rectX = insets.left + m.barPad;
+            int rectY = layout.candY + m.barPad;
+            for (size_t i = 0; i < items.size(); ++i) {
+                layout.candRects.push_back(
+                    RectI{rectX, rectY, maxItemWidth, maxItemHeight});
+                layout.candX.push_back(rectX + m.itemPad);
+                rectY += maxItemHeight + m.itemGap;
+            }
+        } else {
+            int rectX = insets.left + m.barPad;
+            const int rectY = layout.candY + m.barPad;
+            for (size_t i = 0; i < items.size(); ++i) {
+                layout.candRects.push_back(
+                    RectI{rectX, rectY, items[i].width, maxItemHeight});
+                layout.candX.push_back(rectX + m.itemPad);
+                rectX += items[i].width + m.itemGap;
+            }
+        }
+    }
 
     pango_font_description_free(commentDesc);
     pango_font_description_free(labelDesc);
@@ -348,6 +631,10 @@ void drawRoundedPanel(cairo_t *cr, double x, double y, double w, double h,
 
 void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
                 const PanelLayout &layout) {
+    if (theme.skin == Skin::Bocchi) {
+        paintBocchiPanel(cr, view, theme, layout);
+        return;
+    }
     const auto &m = panelMetrics(theme.skin);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
@@ -419,12 +706,171 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
     pango_font_description_free(labelDesc);
 }
 
+void paintBocchiPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
+                      const PanelLayout &layout) {
+    const auto &m = panelMetrics(theme.skin);
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_rgba(cr, 0, 0, 0, 0);
+    cairo_paint(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+    if (layout.panelW <= 0 || layout.panelH <= 0) {
+        return;
+    }
+
+    const double px = layout.panelX;
+    const double py = layout.panelY;
+    const double pw = layout.panelW;
+    const double ph = layout.panelH;
+    const bool vertical = resolveVerticalCandidates(view, theme);
+
+    if (!vertical) {
+        drawImage(cr, "audio-cable", px - 30, py - 22.5, pw + 60, ph + 45);
+    }
+
+    const double outerRadius = std::min<double>(20.0, ph / 2.0);
+    roundedRect(cr, px + 0.5, py + 0.5, pw - 1.0, ph - 1.0, outerRadius);
+    setColor(cr, theme.outerBg);
+    cairo_fill_preserve(cr);
+    setColor(cr, theme.outerBorder);
+    cairo_set_line_width(cr, 1.25);
+    cairo_stroke(cr);
+
+    const double ix = px + 3.0;
+    const double iy = py + 3.0;
+    const double iw = pw - 6.0;
+    const double ih = ph - 6.0;
+    const double innerRadius = std::min<double>(17.5, ih / 2.0);
+    fillRoundedGradient(cr, ix, iy, iw, ih, innerRadius, theme.bg,
+                        theme.bgEnd);
+    roundedRect(cr, ix, iy, iw, ih, innerRadius);
+    setColor(cr, theme.border);
+    cairo_set_line_width(cr, 1.0);
+    cairo_stroke(cr);
+
+    const double bx = px + 6.5;
+    const double by = py + 6.5;
+    const double bw = pw - 13.0;
+    const double bh = ph - 13.0;
+    roundedRect(cr, bx, by, bw, bh, std::min<double>(14.0, bh / 2.0));
+    setColor(cr, theme.innerBorder);
+    cairo_set_line_width(cr, 1.5);
+    cairo_stroke(cr);
+
+    PangoFontDescription *labelDesc =
+        makeScaledFont(theme.font, m.labelScale);
+    PangoFontDescription *commentDesc =
+        makeScaledFont(theme.font, m.commentScale);
+
+    if (layout.overlayY >= 0) {
+        auto size = measureText(cr, theme.font, view.overlay);
+        drawText(cr, theme.font, view.overlay, px + m.overlayPadX,
+                 layout.overlayY + (layout.overlayH - size.h) / 2.0, theme.fg,
+                 static_cast<int>(pw) - m.overlayPadX * 2, true);
+    }
+
+    for (size_t i = 0;
+         i < view.candidates.size() && i < layout.candRects.size(); ++i) {
+        const auto &candidate = view.candidates[i];
+        const auto &rect = layout.candRects[i];
+        if (candidate.selected) {
+            const double radius = std::min<double>(12.0, rect.h / 2.0);
+            if (theme.highlightStart.a > 0.0) {
+                fillRoundedGradient(cr, rect.x, rect.y, rect.w, rect.h,
+                                    radius, theme.highlightStart,
+                                    theme.highlightEnd);
+            } else {
+                roundedRect(cr, rect.x, rect.y, rect.w, rect.h, radius);
+                setColor(cr, theme.accent);
+                cairo_fill(cr);
+            }
+        }
+
+        auto label = measureText(cr, labelDesc, candidate.label);
+        auto text = measureText(cr, theme.font, candidate.text);
+        const int labelX = rect.x + m.itemPad;
+        const int textX =
+            labelX + label.w + (candidate.label.empty() ? 0 : m.labelGap);
+        const int textY = rect.y + m.itemPad;
+        // 序号与第一行主文本垂直居中对齐，而不是相对整个两行候选居中。
+        const int labelY = textY + (text.h - label.h) / 2;
+        const int textWidth =
+            std::max(1, rect.x + rect.w - textX - m.itemPad);
+        Rgba labelColor = candidate.selected ? theme.selectedSub : theme.sub;
+        Rgba textColor = candidate.selected ? theme.selectedFg : theme.fg;
+        Rgba commentColor =
+            candidate.selected ? theme.selectedSub : theme.sub;
+        if (!candidate.label.empty()) {
+            drawText(cr, labelDesc, candidate.label, labelX, labelY,
+                     labelColor);
+        }
+        drawText(cr, theme.font, candidate.text, textX, textY, textColor,
+                 textWidth, true);
+        if (!candidate.comment.empty()) {
+            drawText(cr, commentDesc, candidate.comment, textX,
+                     textY + text.h + m.commentGap, commentColor, textWidth,
+                     true);
+        }
+    }
+    pango_font_description_free(commentDesc);
+    pango_font_description_free(labelDesc);
+
+    if (vertical) {
+        drawImage(cr, "girl-side", px - 95, py + 24, 100, 255);
+        drawImage(cr, "pick", px + pw - 12, py - 12, 28, 32);
+        drawImage(cr, "star-pink", px + 14, py + 32, 9, 9);
+        drawImage(cr, "note", px + 12, py + 64, 12, 12);
+        drawImage(cr, "note-gold", px + pw - 57, py + ph - 3, 13, 13);
+    } else {
+        drawImage(cr, "amp", px + 44, py - 58, 62, 53);
+        drawImage(cr, "girl-top", px + pw - 306, py - 115, 266, 125);
+        drawImage(cr, "star", px + 92, py - 8, 18, 18);
+        drawImage(cr, "pick", px - 15, py + 28, 28, 32);
+        drawImage(cr, "star", px + pw - 20, py + ph - 9, 18, 18);
+        drawImage(cr, "note", px + pw - 135, py + 12, 15, 15);
+        drawImage(cr, "star-pink", px + pw - 169, py + 10, 9, 9);
+    }
+}
+
 void paintStatus(cairo_t *cr, const std::string &text, bool active,
                  const Theme &theme, int width, int height) {
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+
+    if (theme.skin == Skin::Bocchi) {
+        roundedRect(cr, 0.5, 0.5, width - 1.0, height - 1.0,
+                    std::min<double>(20.0, height / 2.0));
+        setColor(cr, theme.outerBg);
+        cairo_fill_preserve(cr);
+        setColor(cr, theme.outerBorder);
+        cairo_set_line_width(cr, 1.25);
+        cairo_stroke(cr);
+
+        fillRoundedGradient(cr, 3, 3, width - 6.0, height - 6.0,
+                            std::min<double>(17.0, (height - 6.0) / 2.0),
+                            theme.bg, theme.bgEnd);
+        roundedRect(cr, 3, 3, width - 6.0, height - 6.0,
+                    std::min<double>(17.0, (height - 6.0) / 2.0));
+        setColor(cr, theme.border);
+        cairo_set_line_width(cr, 1.0);
+        cairo_stroke(cr);
+
+        Rgba dot = active ? theme.accent : theme.sub;
+        setColor(cr, dot);
+        cairo_arc(cr, 14.0, height / 2.0, 3.2, 0, 2 * M_PI);
+        cairo_fill(cr);
+
+        const int textX = 24;
+        int available = width - textX - 8;
+        if (available < 4) {
+            available = 4;
+        }
+        auto size = measureText(cr, theme.statusFont, text);
+        drawText(cr, theme.statusFont, text, textX,
+                 (height - size.h) / 2.0, theme.fg, available, true);
+        return;
+    }
 
     drawRoundedPanel(cr, 0.5, 0.5, width - 1.0, height - 1.0,
                      std::min<double>(theme.cornerRadius, height / 2.0), theme);

@@ -124,6 +124,10 @@ bool systemPrefersDark() {
 Theme buildTheme(const Config &config, std::optional<bool> darkOverride) {
     Theme theme;
 
+    theme.skin = config.style == "wechat"   ? Skin::WeChat
+                 : config.style == "bocchi" ? Skin::Bocchi
+                                            : Skin::MacOS;
+
     bool dark = true;
     if (config.theme == "dark") {
         dark = true;
@@ -132,13 +136,33 @@ Theme buildTheme(const Config &config, std::optional<bool> darkOverride) {
     } else {
         dark = darkOverride.value_or(systemPrefersDark());
     }
+    // 波奇酱主题只有浅色一套配色。
+    if (theme.skin == Skin::Bocchi) {
+        dark = false;
+    }
     theme.dark = dark;
-    theme.skin = config.style == "wechat" ? Skin::WeChat : Skin::MacOS;
     theme.verticalCandidates = config.orientation == "vertical";
 
-    // 都是纯色不透明背景、统一圆角与 1px 描边。
-    if (theme.skin == Skin::WeChat) {
+    // macOS/微信使用纯色不透明背景与 1px 描边；波奇酱使用奶油渐变、
+    // 粉色外层与双层描边。
+    if (theme.skin == Skin::Bocchi) {
+        theme.bg = hexToRgba("#fffbf5", theme.bg);
+        theme.bgEnd = hexToRgba("#fff0e8", theme.bg);
+        theme.fg = hexToRgba("#302632", theme.fg);
+        theme.sub = hexToRgba("#8c6d7a", theme.sub);
+        theme.accent = hexToRgba("#ef85a2", theme.accent);
+        theme.highlightStart = hexToRgba("#fbc5d1", theme.highlightStart);
+        theme.highlightEnd = hexToRgba("#f8b8c9", theme.highlightEnd);
+        theme.selectedFg = theme.fg;
+        theme.selectedSub = theme.sub;
+        theme.border = hexToRgba("#d98d9e", theme.border);
+        theme.outerBg = hexToRgba("#f5b8c5", theme.outerBg);
+        theme.outerBorder = hexToRgba("#754d56", theme.outerBorder);
+        theme.innerBorder = hexToRgba("#ffe2e3", theme.innerBorder);
+    } else if (theme.skin == Skin::WeChat) {
         // 微信输入法：白/灰/绿配色，选中项使用微信绿胶囊。
+        theme.selectedFg = Rgba{1.0, 1.0, 1.0, 1.0};
+        theme.selectedSub = Rgba{1.0, 1.0, 1.0, 0.86};
         if (dark) {
             theme.bg = Rgba{0.122, 0.122, 0.129, 1.0};
             theme.fg = Rgba{0.929, 0.929, 0.937, 1.0};
@@ -153,12 +177,16 @@ Theme buildTheme(const Config &config, std::optional<bool> darkOverride) {
             theme.border = Rgba{0.898, 0.898, 0.898, 1.0};
         }
     } else if (dark) {
+        theme.selectedFg = Rgba{1.0, 1.0, 1.0, 1.0};
+        theme.selectedSub = Rgba{1.0, 1.0, 1.0, 0.86};
         theme.bg = Rgba{0.110, 0.110, 0.118, 1.0};
         theme.fg = Rgba{0.961, 0.961, 0.969, 1.0};
         theme.sub = Rgba{0.596, 0.596, 0.616, 1.0};
         theme.accent = Rgba{0.039, 0.518, 1.000, 1.0};
         theme.border = Rgba{0.235, 0.235, 0.255, 1.0};
     } else {
+        theme.selectedFg = Rgba{1.0, 1.0, 1.0, 1.0};
+        theme.selectedSub = Rgba{1.0, 1.0, 1.0, 0.86};
         theme.bg = Rgba{0.961, 0.961, 0.969, 1.0};
         theme.fg = Rgba{0.114, 0.114, 0.122, 1.0};
         theme.sub = Rgba{0.431, 0.431, 0.451, 1.0};
@@ -168,6 +196,10 @@ Theme buildTheme(const Config &config, std::optional<bool> darkOverride) {
 
     if (!config.accentColor.empty()) {
         theme.accent = hexToRgba(config.accentColor, theme.accent);
+        if (theme.skin == Skin::Bocchi) {
+            theme.highlightStart = theme.accent;
+            theme.highlightEnd = theme.accent;
+        }
     }
 
     theme.font = config.font;

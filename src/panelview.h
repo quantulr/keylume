@@ -57,7 +57,7 @@ struct Rgba {
     double a = 1.0;
 };
 
-enum class Skin { MacOS, WeChat };
+enum class Skin { MacOS, WeChat, Bocchi };
 
 struct Theme {
     bool dark = true;
@@ -65,10 +65,21 @@ struct Theme {
     // 候选竖向排列；false 时单行横排。
     bool verticalCandidates = false;
     Rgba bg;
+    // 非透明时背景使用 bg -> bgEnd 的线性渐变。
+    Rgba bgEnd{0, 0, 0, 0};
     Rgba fg;
     Rgba sub;
     Rgba accent;
+    // 非透明时选中项使用 highlightStart -> highlightEnd 的渐变。
+    Rgba highlightStart{0, 0, 0, 0};
+    Rgba highlightEnd{0, 0, 0, 0};
+    Rgba selectedFg{1, 1, 1, 1};
+    Rgba selectedSub{1, 1, 1, 0.86};
     Rgba border;
+    // 波奇酱主题的双层边框。
+    Rgba outerBg{0, 0, 0, 0};
+    Rgba outerBorder{0, 0, 0, 0};
+    Rgba innerBorder{0, 0, 0, 0};
     std::string font = "Noto Sans CJK SC 10";
     std::string statusFont = "Noto Sans CJK SC Bold 9";
     int cornerRadius = 12;

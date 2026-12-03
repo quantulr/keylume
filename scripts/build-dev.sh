@@ -45,6 +45,8 @@ INCLUDES=(
     "-I/usr/include/Fcitx5/Module/fcitx-module/wayland"
     "-I/usr/include/Fcitx5/Module/fcitx-module/notificationitem"
 )
+THEME_DIR=${KEYLUME_THEME_DIR:-"$ROOT/data/themes"}
+THEME_DEFINE="-DKEYLUME_THEME_DIR=\"$THEME_DIR\""
 
 "$CC" -std=c11 -O2 -fPIC $CFLAGS "${INCLUDES[@]}" \
     -c "$PROTO/wayland-input-method-unstable-v2-protocol.c" \
@@ -64,7 +66,7 @@ INCLUDES=(
 
 for src in addon config theme wayland keylume; do
     "$CXX" -std=c++20 -O2 -fPIC -Wall -Wextra $CFLAGS "${INCLUDES[@]}" \
-        -c "$ROOT/src/$src.cpp" -o "$OBJ/$src.o"
+        "$THEME_DEFINE" -c "$ROOT/src/$src.cpp" -o "$OBJ/$src.o"
 done
 
 "$CXX" -shared -o "$BUILD/libkeylume.so" "$OBJ"/*.o $LIBS -lm
