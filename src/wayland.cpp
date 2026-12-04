@@ -30,6 +30,7 @@
 #include "viewporter-client-protocol.h"
 #include "wayland-input-method-unstable-v2-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
+#include "xdg-output-unstable-v1-client-protocol.h"
 
 #ifndef MFD_CLOEXEC
 #define MFD_CLOEXEC 0x0001U
@@ -48,8 +49,10 @@ namespace keylume {
 namespace {
 
 constexpr int kStatusBufferScale = 2;
-// 候选栏最大逻辑宽度。
+// 拿不到输出逻辑尺寸时的候选窗宽度上限。
 constexpr int kMaxPanelWidth = 900;
+// 横排候选窗与屏幕边缘之间保留的逻辑像素。
+constexpr int kScreenEdgeMargin = 8;
 
 #ifndef KEYLUME_THEME_DIR
 #define KEYLUME_THEME_DIR "/usr/share/keylume/themes"
@@ -247,7 +250,7 @@ struct PanelLayout {
 };
 
 PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
-                                     const Theme &theme);
+                                     const Theme &theme, int maxSurfaceWidth);
 void paintBocchiPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
                       const PanelLayout &layout);
 
@@ -265,9 +268,11 @@ bool resolveVerticalCandidates(const PanelView &view, const Theme &theme) {
 }
 
 PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
-                               const Theme &theme) {
+                               const Theme &theme,
+                               int maxSurfaceWidth = kMaxPanelWidth) {
+    const int widthCap = std::max(1, maxSurfaceWidth);
     if (theme.skin == Skin::Bocchi) {
-        return computeBocchiPanelLayout(cr, view, theme);
+        return computeBocchiPanelLayout(cr, view, theme, widthCap);
     }
     const auto &m = panelMetrics(theme.skin);
     PanelLayout layout;
@@ -285,7 +290,7 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         layout.overlayH =
             std::max(m.barMinHeight, overlay.h + m.overlayPadY * 2);
         layout.overlayWidth =
-            std::min(kMaxPanelWidth, overlay.w + m.overlayPadX * 2);
+            std::min(widthCap, overlay.w + m.overlayPadX * 2);
         contentWidth = std::max(contentWidth, layout.overlayWidth);
         y = layout.overlayH + m.rowGap;
     }
@@ -368,7 +373,7 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
         }
     }
 
-    layout.width = std::min(kMaxPanelWidth, contentWidth);
+    layout.width = std::min(widthCap, contentWidth);
     if (layout.candY >= 0) {
         layout.height = layout.candY + layout.candH;
         layout.candBarWidth = std::min(layout.candBarWidth, layout.width);
@@ -494,7 +499,7 @@ PanelInsets bocchiInsets(bool vertical) {
 }
 
 PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
-                                     const Theme &theme) {
+                                     const Theme &theme, int maxSurfaceWidth) {
     const auto &m = panelMetrics(theme.skin);
     PanelLayout layout;
     PangoFontDescription *labelDesc =
@@ -503,6 +508,8 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
         makeScaledFont(theme.font, m.commentScale);
     const bool vertical = resolveVerticalCandidates(view, theme);
     const PanelInsets insets = bocchiInsets(vertical);
+    const int widthCap =
+        std::max(1, maxSurfaceWidth - insets.left - insets.right);
     const int itemGap = vertical ? kBocchiVerticalItemGap : m.itemGap;
     const int itemPadY = vertical ? kBocchiVerticalItemPadY : m.itemPad;
 
@@ -565,7 +572,7 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
             candHeight = m.barPad * 2 + items.size() * maxItemHeight +
                          (items.size() - 1) * itemGap;
         } else {
-            // 横排固定单行，不做自动换行；超宽部分由 900px 上限裁剪。
+            // 横排固定单行，不做自动换行；超宽部分由屏幕宽度上限裁剪。
             candWidth = m.barPad * 2 +
                         (items.size() - 1) * itemGap;
             for (const auto &item : items) {
@@ -579,7 +586,7 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
 
     const int minContentWidth = vertical ? 180 : 440;
     int contentWidth = std::max({overlayWidth, candWidth, minContentWidth});
-    contentWidth = std::min(kMaxPanelWidth, contentWidth);
+    contentWidth = std::min(widthCap, contentWidth);
     int contentHeight = 0;
     if (!view.candidates.empty()) {
         contentHeight = layout.candY + layout.candH;
@@ -681,6 +688,15 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
                      layout.candBarWidth - 1.0, layout.candH - 1.0,
                      panelRadius, theme);
 
+    // 候选栏宽度可能被屏幕宽度上限截短，但候选矩形和文字仍按完整内容
+    // 计算。绘制前裁剪到候选栏圆角内，避免选项画到候选窗外面。
+    cairo_save(cr);
+    cairo_new_path(cr);
+    roundedRect(cr, 0.5, layout.candY + 0.5,
+                layout.candBarWidth - 1.0, layout.candH - 1.0,
+                panelRadius);
+    cairo_clip(cr);
+
     PangoFontDescription *labelDesc =
         makeScaledFont(theme.font, m.labelScale);
     PangoFontDescription *commentDesc =
@@ -720,6 +736,7 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
                      rect.y + (rect.h - comment.h) / 2.0, commentColor);
         }
     }
+    cairo_restore(cr);
     pango_font_description_free(commentDesc);
     pango_font_description_free(labelDesc);
 }
@@ -779,6 +796,14 @@ void paintBocchiPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
     PangoFontDescription *commentDesc =
         makeScaledFont(theme.font, m.commentScale);
 
+    // 面板宽度上限只截短窗口内容宽度，横排候选矩形仍可能伸进四周的
+    // 装饰区域。把 overlay 和候选裁剪到内层边框以内，保证文字、序号和
+    // 高亮都不会画到候选窗外面。
+    cairo_save(cr);
+    cairo_new_path(cr);
+    roundedRect(cr, bx, by, bw, bh, std::min<double>(14.0, bh / 2.0));
+    cairo_clip(cr);
+
     if (layout.overlayY >= 0) {
         auto size = measureText(cr, theme.font, view.overlay);
         drawText(cr, theme.font, view.overlay, px + m.overlayPadX,
@@ -830,6 +855,7 @@ void paintBocchiPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
                      true);
         }
     }
+    cairo_restore(cr);
     pango_font_description_free(commentDesc);
     pango_font_description_free(labelDesc);
 
@@ -934,6 +960,14 @@ struct ShmBuffer {
 };
 
 struct WaylandBackend::Impl {
+    struct OutputInfo {
+        uint32_t name = 0;
+        wl_output *output = nullptr;
+        zxdg_output_v1 *xdgOutput = nullptr;
+        int32_t logicalWidth = 0;
+        int32_t logicalHeight = 0;
+    };
+
     wl_display *display = nullptr;
     wl_registry *registry = nullptr;
     wl_compositor *compositor = nullptr;
@@ -943,6 +977,9 @@ struct WaylandBackend::Impl {
     zwlr_layer_shell_v1 *layerShell = nullptr;
     wp_viewporter *viewporter = nullptr;
     wp_fractional_scale_manager_v1 *fractionalScaleManager = nullptr;
+    zxdg_output_manager_v1 *xdgOutputManager = nullptr;
+    std::vector<OutputInfo> outputs;
+    int panelWidthCap = kMaxPanelWidth;
 
     bool ready = false;
     bool statusVisible = true;
@@ -1178,7 +1215,9 @@ void commitPanel(WaylandBackend::Impl *impl, const PanelView &view,
         cairo_surface_t *measureSurface =
             cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
         cairo_t *measureCr = cairo_create(measureSurface);
-        measured = computePanelLayout(measureCr, view, impl->theme);
+        measured =
+            computePanelLayout(measureCr, view, impl->theme,
+                               impl->panelWidthCap);
         cairo_destroy(measureCr);
         cairo_surface_destroy(measureSurface);
         layout = &measured;
@@ -1232,6 +1271,68 @@ void commitPanel(WaylandBackend::Impl *impl, const PanelView &view,
                      << " candidates=" << view.candidates.size();
     }
     impl->candidateRects = layout->candRects;
+}
+
+int smallestOutputWidth(const WaylandBackend::Impl *impl) {
+    int width = 0;
+    for (const auto &output : impl->outputs) {
+        if (output.logicalWidth <= 0) {
+            continue;
+        }
+        width = width == 0 ? output.logicalWidth
+                           : std::min(width, output.logicalWidth);
+    }
+    return width;
+}
+
+void updatePanelWidthCap(WaylandBackend::Impl *impl) {
+    const int screenWidth = smallestOutputWidth(impl);
+    const int cap = screenWidth > 0
+                        ? std::max(1, screenWidth - kScreenEdgeMargin)
+                        : kMaxPanelWidth;
+    if (cap == impl->panelWidthCap) {
+        return;
+    }
+    impl->panelWidthCap = cap;
+    FCITX_INFO() << "keylume: panel width cap " << cap;
+    if (impl->panelSurface && !impl->lastPanelView.empty()) {
+        commitPanel(impl, impl->lastPanelView);
+        flushDisplay(impl);
+    }
+}
+
+void createXdgOutput(WaylandBackend::Impl *impl,
+                     WaylandBackend::Impl::OutputInfo &output) {
+    if (!impl->xdgOutputManager || !output.output || output.xdgOutput) {
+        return;
+    }
+    output.xdgOutput = zxdg_output_manager_v1_get_xdg_output(
+        impl->xdgOutputManager, output.output);
+    if (!output.xdgOutput) {
+        return;
+    }
+    static const zxdg_output_v1_listener listener = [] {
+        zxdg_output_v1_listener result{};
+        result.logical_position = [](void *, zxdg_output_v1 *, int32_t,
+                                     int32_t) {};
+        result.logical_size = [](void *data, zxdg_output_v1 *object,
+                                 int32_t width, int32_t height) {
+            auto *impl = static_cast<WaylandBackend::Impl *>(data);
+            for (auto &output : impl->outputs) {
+                if (output.xdgOutput == object) {
+                    output.logicalWidth = width;
+                    output.logicalHeight = height;
+                    break;
+                }
+            }
+            updatePanelWidthCap(impl);
+        };
+        result.done = [](void *, zxdg_output_v1 *) {};
+        result.name = [](void *, zxdg_output_v1 *, const char *) {};
+        result.description = [](void *, zxdg_output_v1 *, const char *) {};
+        return result;
+    }();
+    zxdg_output_v1_add_listener(output.xdgOutput, &listener, impl);
 }
 
 void renderStatus(WaylandBackend::Impl *impl);
@@ -1462,6 +1563,26 @@ void registryGlobal(void *data, wl_registry *registry, uint32_t name,
                !impl->shm) {
         impl->shm = static_cast<wl_shm *>(
             wl_registry_bind(registry, name, &wl_shm_interface, 1));
+    } else if (std::strcmp(interface, wl_output_interface.name) == 0) {
+        auto *output = static_cast<wl_output *>(
+            wl_registry_bind(registry, name, &wl_output_interface, 1));
+        if (output) {
+            WaylandBackend::Impl::OutputInfo info;
+            info.name = name;
+            info.output = output;
+            impl->outputs.push_back(info);
+            createXdgOutput(impl, impl->outputs.back());
+        }
+    } else if (std::strcmp(interface,
+                            zxdg_output_manager_v1_interface.name) == 0 &&
+               !impl->xdgOutputManager) {
+        impl->xdgOutputManager =
+            static_cast<zxdg_output_manager_v1 *>(wl_registry_bind(
+                registry, name, &zxdg_output_manager_v1_interface,
+                std::min(version, 3u)));
+        for (auto &output : impl->outputs) {
+            createXdgOutput(impl, output);
+        }
     } else if (std::strcmp(interface, wl_seat_interface.name) == 0 &&
                !impl->seat) {
         impl->seat = static_cast<wl_seat *>(wl_registry_bind(
@@ -1621,7 +1742,25 @@ void registryGlobal(void *data, wl_registry *registry, uint32_t name,
     maybeReady(impl);
 }
 
-void registryGlobalRemove(void *, wl_registry *, uint32_t) {}
+void registryGlobalRemove(void *data, wl_registry *, uint32_t name) {
+    auto *impl = static_cast<WaylandBackend::Impl *>(data);
+    auto iter = std::find_if(
+        impl->outputs.begin(), impl->outputs.end(),
+        [name](const WaylandBackend::Impl::OutputInfo &output) {
+            return output.name == name;
+        });
+    if (iter == impl->outputs.end()) {
+        return;
+    }
+    if (iter->xdgOutput) {
+        zxdg_output_v1_destroy(iter->xdgOutput);
+    }
+    if (iter->output) {
+        wl_output_destroy(iter->output);
+    }
+    impl->outputs.erase(iter);
+    updatePanelWidthCap(impl);
+}
 
 } // namespace
 
@@ -1678,6 +1817,20 @@ void WaylandBackend::detach() {
         wl_compositor_destroy(d_->compositor);
         d_->compositor = nullptr;
     }
+    for (auto &output : d_->outputs) {
+        if (output.xdgOutput) {
+            zxdg_output_v1_destroy(output.xdgOutput);
+        }
+        if (output.output) {
+            wl_output_destroy(output.output);
+        }
+    }
+    d_->outputs.clear();
+    if (d_->xdgOutputManager) {
+        zxdg_output_manager_v1_destroy(d_->xdgOutputManager);
+        d_->xdgOutputManager = nullptr;
+    }
+    d_->panelWidthCap = kMaxPanelWidth;
     if (d_->registry) {
         wl_registry_destroy(d_->registry);
         d_->registry = nullptr;
@@ -1727,7 +1880,8 @@ void WaylandBackend::showPanel(const PanelView &view, double scaleFactor,
     cairo_surface_t *measureSurface =
         cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
     cairo_t *measureCr = cairo_create(measureSurface);
-    PanelLayout layout = computePanelLayout(measureCr, view, d_->theme);
+    PanelLayout layout =
+        computePanelLayout(measureCr, view, d_->theme, d_->panelWidthCap);
     cairo_destroy(measureCr);
     cairo_surface_destroy(measureSurface);
     if (layout.width <= 0 || layout.height <= 0) {

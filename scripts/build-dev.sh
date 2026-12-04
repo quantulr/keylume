@@ -32,8 +32,10 @@ XDG_XML="$WAYLAND_PROTOCOLS_DIR/stable/xdg-shell/xdg-shell.xml"
 gen "$XDG_XML" xdg-shell
 VIEWPORTER_XML="$WAYLAND_PROTOCOLS_DIR/stable/viewporter/viewporter.xml"
 FRACTIONAL_XML="$WAYLAND_PROTOCOLS_DIR/staging/fractional-scale/fractional-scale-v1.xml"
+XDG_OUTPUT_XML="$WAYLAND_PROTOCOLS_DIR/unstable/xdg-output/xdg-output-unstable-v1.xml"
 gen "$VIEWPORTER_XML" viewporter
 gen "$FRACTIONAL_XML" fractional-scale-v1
+gen "$XDG_OUTPUT_XML" xdg-output-unstable-v1
 
 PKGS=(Fcitx5Core Fcitx5Config Fcitx5Utils cairo pangocairo wayland-client gio-2.0)
 CFLAGS=$(pkg-config --cflags "${PKGS[@]}")
@@ -63,6 +65,9 @@ THEME_DEFINE="-DKEYLUME_THEME_DIR=\"$THEME_DIR\""
 "$CC" -std=c11 -O2 -fPIC $CFLAGS "${INCLUDES[@]}" \
     -c "$PROTO/fractional-scale-v1-protocol.c" \
     -o "$OBJ/fractional-scale-v1.o"
+"$CC" -std=c11 -O2 -fPIC $CFLAGS "${INCLUDES[@]}" \
+    -c "$PROTO/xdg-output-unstable-v1-protocol.c" \
+    -o "$OBJ/xdg-output.o"
 
 for src in addon config theme wayland keylume; do
     "$CXX" -std=c++20 -O2 -fPIC -Wall -Wextra $CFLAGS "${INCLUDES[@]}" \

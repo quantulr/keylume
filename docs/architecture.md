@@ -117,8 +117,9 @@
   `buildView()` 把 hint 复制到 `PanelView::layoutHint`，布局函数据此解析；
   青简的 `layout` 配置由其 fcitx5 引擎转换成该 hint，因此无需读取青简的
   `~/.config/qingjian/config.toml`。
-- 三种主题的候选栏最大宽度均为 900px；`bocchi` 横排固定单行，超出部分
-  会被裁剪。单个候选自身超过 900px 时同样会被裁剪。
+- 横排候选窗最大宽度为 `xdg-output` 报告的输出逻辑宽度减 8px；多输出时
+  取最窄输出，拿不到 `xdg-output` 时回退 900px。`bocchi` 横排固定单行；
+  超出上限的候选会被裁剪到候选栏圆角以内，不会画到候选窗外面。
 - `macos`/`wechat` 使用纯色不透明背景与 1px 描边；`bocchi` 使用不透明
   渐变与双层描边。所有主题都不做背景模糊。
 
@@ -259,8 +260,9 @@ focus / IM 切换
 - 本地测试：`scripts/stage-dev.sh` +
   `FCITX_ADDON_DIRS` / `FCITX_DATA_DIRS`。
 - 日志：`FCITX_INFO/ERROR`，`fcitx5 -D` 前台输出。
-- 构建时从系统 `wayland-protocols` 额外生成 `xdg-shell`、`viewporter` 和
-  `fractional-scale-v1`。layer-shell 的 `get_popup` 在 `wl_interface` 中引用
+- 构建时从系统 `wayland-protocols` 额外生成 `xdg-shell`、`viewporter`、
+  `fractional-scale-v1` 和 `xdg-output`。候选窗宽度上限来自
+  `zxdg_output_v1.logical_size`。layer-shell 的 `get_popup` 在 `wl_interface` 中引用
   `xdg_popup_interface`；即使不调用该请求，不提供该符号也会导致 `dlopen`
   失败。
 - 为 Wayland 代理注册的 listener 必须填满当前绑定版本可能收到的所有事件。

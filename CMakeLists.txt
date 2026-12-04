@@ -39,8 +39,10 @@ set(XDG_XML "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
 set(VIEWPORTER_XML "${WAYLAND_PROTOCOLS_DIR}/stable/viewporter/viewporter.xml")
 set(FRACTIONAL_XML
     "${WAYLAND_PROTOCOLS_DIR}/staging/fractional-scale/fractional-scale-v1.xml")
+set(XDG_OUTPUT_XML
+    "${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-output/xdg-output-unstable-v1.xml")
 if(NOT EXISTS "${XDG_XML}" OR NOT EXISTS "${VIEWPORTER_XML}"
-   OR NOT EXISTS "${FRACTIONAL_XML}")
+   OR NOT EXISTS "${FRACTIONAL_XML}" OR NOT EXISTS "${XDG_OUTPUT_XML}")
     message(FATAL_ERROR "Required wayland-protocols XML not found under ${WAYLAND_PROTOCOLS_DIR}")
 endif()
 
@@ -99,6 +101,17 @@ add_custom_command(
     DEPENDS "${FRACTIONAL_XML}"
     VERBATIM)
 
+add_custom_command(
+    OUTPUT
+        "${PROTO_DIR}/xdg-output-unstable-v1-client-protocol.h"
+        "${PROTO_DIR}/xdg-output-unstable-v1-protocol.c"
+    COMMAND "${WAYLAND_SCANNER}" client-header "${XDG_OUTPUT_XML}"
+            "${PROTO_DIR}/xdg-output-unstable-v1-client-protocol.h"
+    COMMAND "${WAYLAND_SCANNER}" private-code "${XDG_OUTPUT_XML}"
+            "${PROTO_DIR}/xdg-output-unstable-v1-protocol.c"
+    DEPENDS "${XDG_OUTPUT_XML}"
+    VERBATIM)
+
 add_library(keylume MODULE
     src/addon.cpp
     src/config.cpp
@@ -110,6 +123,7 @@ add_library(keylume MODULE
     "${PROTO_DIR}/xdg-shell-protocol.c"
     "${PROTO_DIR}/viewporter-protocol.c"
     "${PROTO_DIR}/fractional-scale-v1-protocol.c"
+    "${PROTO_DIR}/xdg-output-unstable-v1-protocol.c"
 )
 
 target_include_directories(keylume PRIVATE
