@@ -9,6 +9,8 @@ Wayland 连接：
   负责跟随光标定位与屏幕边界翻转。
 - **状态指示器**：通过 `zwlr_layer_shell_v1` 常驻屏幕角落，显示当前输入法标签，
   点击循环切换输入法。
+- **切换提示**：输入法切换时只显示当前输入法图标，不绘制主题皮肤；缺少可用
+  图标时回退显示文字。
 - **系统托盘**：复用 fcitx5 的 `notificationitem` addon，由 keylume 在 `resume()`
   时启用，显示当前输入法图标、菜单与滚轮切换。
 - **渲染**：Cairo + Pango + `wl_shm`，addon 不引入 Qt/GTK 运行时。
@@ -40,7 +42,7 @@ niri 不向客户端暴露全局窗口/光标坐标，第三方进程无法可�
 
 - gcc / g++（C++20）、pkg-config
 - `wayland-scanner`（`wayland` 包）
-- `wayland-protocols`（提供系统 `xdg-shell.xml`，见下方说明）
+- `wayland-protocols`（提供系统 `xdg-shell.xml`、`xdg-output.xml` 等，见下方说明）
 - fcitx5 开发头文件，包含 `Fcitx5ModuleWayland` 与
   `Fcitx5ModuleNotificationItem`（Arch: `fcitx5` 包已包含）
 - 可选：cmake + ninja
@@ -53,10 +55,12 @@ sudo pacman -S --needed base-devel pkgconf wayland wayland-protocols \
 # 可选：sudo pacman -S --needed cmake ninja
 ```
 
-构建时会额外生成 `xdg-shell`、`viewporter` 与 `fractional-scale-v1` 协议
-代码。keylume 不使用 xdg-shell；生成它是因为 `wlr-layer-shell` 的 `get_popup`
-消息在 `wl_interface` 中引用了 `xdg_popup_interface`，即使不调用该请求，动态
-加载时也必须解析这个符号。后两者用于 1.5x 等分数缩放下的 1:1 物理像素渲染。
+构建时会额外生成 `xdg-shell`、`viewporter`、`fractional-scale-v1` 与
+`xdg-output` 协议代码。keylume 不使用 xdg-shell；生成它是因为
+`wlr-layer-shell` 的 `get_popup` 消息在 `wl_interface` 中引用了
+`xdg_popup_interface`，即使不调用该请求，动态加载时也必须解析这个符号。
+`viewporter` 与 `fractional-scale-v1` 用于 1.5x 等分数缩放下的 1:1 物理像素
+渲染，`xdg-output` 用于取得输出逻辑宽度并限制候选窗最大宽度。
 
 ## 构建
 
@@ -102,7 +106,7 @@ busctl --user call org.fcitx.Fcitx5 /controller \
   org.fcitx.Fcitx.Controller1 SetCurrentIM s qingjian
 ```
 
-## 验证状态（2026-11-30）
+## 验证状态（2026-12-04）
 
 环境：Arch Linux、niri 26.04、fcitx5 5.1.24、eDP-1 2560x1600 @ 1.5x。
 
@@ -123,6 +127,10 @@ busctl --user call org.fcitx.Fcitx5 /controller \
 - 候选行布局、选中高亮、标签/注音颜色由同一套 `computePanelLayout` /
   `paintPanel` 代码离线渲染为 PNG 检查（不是屏幕截图）；深色、浅色、
   overlay + 候选栏组合均已离线检查。
+- 候选窗宽度上限与超出部分的裁剪由离线渲染覆盖：`macos` 横排/竖排和
+  `bocchi` 横排/竖排均检查了候选栏边界，文字与高亮不会画到候选窗外面。
+- 输入法切换浮层检查了 `macos` 与 `bocchi`：图标单独绘制在透明背景上，
+  不出现主题面板或装饰；无图标时的文字回退也已离线检查。
 - `keylume-settings` 可在 niri 会话中启动，窗口构建无 GTK-CRITICAL。
   `saveConfig()` 的注释/未知键保留、`Layout` 别名和原子写入由离线测试覆盖。
 
@@ -270,6 +278,10 @@ busctl --user call org.fcitx.Fcitx5 /controller \
   候选注释会以较小字号显示。横排候选窗最大宽度为当前输出逻辑宽度减 8px；
   多输出时取最窄输出，拿不到输出尺寸时回退 900px。超出上限的候选会被裁剪
   到候选窗圆角以内，不会画到窗口外面。
+- 输入法切换浮层固定显示当前输入法的图标；青简的中英切换提示也不再显示
+  “中/英”文字。没有可用图标时才会回退显示原始文字。
+- 宽度上限和裁剪只影响显示。keylume 是 UI addon，不能阻止引擎继续接收输入，
+  也不能让引擎重新分页；需要限制键入本身时必须修改青简或 fcitx5 引擎。
 - 提供独立的 `keylume-settings`；尚未集成到 fcitx5-configtool。
 - 候选窗的鼠标点击依赖 compositor 向 `zwp_input_popup_surface_v2` 发送
   指针事件；若不支持，仍可用键盘选词，滚轮翻页也可能不可用。
@@ -296,7 +308,8 @@ src/
   waylandim_public.h       （来自 fcitx5，LGPL-2.1-or-later）
   zwp_input_method_v2.h    （来自 fcitx5，LGPL-2.1-or-later）
 protocols/          input-method-unstable-v2、wlr-layer-shell-unstable-v1
-                    （xdg-shell 在构建时从系统的 wayland-protocols 生成）
+                    （xdg-shell、viewporter、fractional-scale-v1 与
+                    xdg-output 在构建时从系统的 wayland-protocols 生成）
 data/
   keylume.conf      addon 元数据
   keylume-user.conf.example
@@ -305,6 +318,7 @@ data/
   themes/bocchi/    波奇酱主题素材与授权说明
 scripts/            构建与暂存脚本
 docs/architecture.md
+CLAUDE.md           仓库开发约定与常用命令
 ```
 
 ## 许可证与第三方代码
