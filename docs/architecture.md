@@ -112,6 +112,10 @@
   注释（如青简译文）用 0.82 倍字号显示在候选词右侧。`bocchi` 的注释显示在
   候选词下方，选中项使用玫瑰色渐变和深色文字。候选栏不绘制展开或翻页
   按钮，翻页由引擎的翻页键或滚轮完成。
+- 输入法切换时 fcitx5 通过 `InputPanel::overlayMessage` 下发当前输入法信息。
+  keylume 查询当前输入法 `InputMethodEntry::icon()`，用 `fcitx::IconTheme`
+  解析成 PNG 后只绘制图标。图标浮层不绘制主题背景或 `bocchi` 装饰，surface
+  只保留图标和四周少量透明边距；没有可用图标时回退绘制原始文字。
 - 候选方向的优先级与 classicui 一致：`CandidateList::layoutHint()` 为
   `Vertical` / `Horizontal` 时覆盖 `Orientation`，`NotSet` 时才用配置值。
   `buildView()` 把 hint 复制到 `PanelView::layoutHint`，布局函数据此解析；

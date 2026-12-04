@@ -2,14 +2,14 @@
 
 pkgname=keylume
 pkgver=0.2.0
-pkgrel=12
+pkgrel=14
 pkgdesc="Wayland-native fcitx5 input method panel"
 arch=('x86_64')
 license=('LGPL-2.1-or-later')
 depends=('fcitx5' 'cairo' 'pango' 'wayland' 'glib2' 'gtk4' 'libadwaita')
 makedepends=('pkgconf' 'wayland-protocols')
 source=("$pkgname-$pkgver.tar.gz")
-sha256sums=('518f044892d9398e87ab6d9a8ac1f43b6cfc72e78b580c9dc470fc4cf103cd97')
+sha256sums=('c0f0d35605e401ab602d39250ecfa8b341f50a25b931580e98c4b1b7e549fa4f')
 
 build() {
   cd "$pkgname-$pkgver"

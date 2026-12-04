@@ -19,6 +19,7 @@
 #include <fcitx/addonmanager.h>
 #include <fcitx/candidatelist.h>
 #include <fcitx/event.h>
+#include <fcitx/icontheme.h>
 #include <fcitx/inputmethodentry.h>
 #include <fcitx/inputmethodgroup.h>
 #include <fcitx/inputmethodmanager.h>
@@ -332,15 +333,45 @@ void KeylumeUI::hidePanel() {
     panelIC_.unwatch();
 }
 
+// 输入法切换提示由 fcitx5 以 overlayMessage 文本下发，本身不带图标信息。
+// 这里查询当前输入法的 Icon= 并解析成 PNG 路径，供面板绘制图标；找不到
+// 图标时继续显示文字。
+static std::string inputMethodIconPath(fcitx::Instance *instance) {
+    if (!instance) {
+        return {};
+    }
+    const auto name = instance->currentInputMethod();
+    if (name.empty()) {
+        return {};
+    }
+    const auto *entry = instance->inputMethodManager().entry(name);
+    if (!entry || entry->icon().empty()) {
+        return {};
+    }
+
+    const auto iconName = fcitx::IconTheme::iconName(entry->icon());
+    if (iconName.empty()) {
+        return {};
+    }
+    const auto themeName = fcitx::IconTheme::defaultIconThemeName();
+    fcitx::IconTheme iconTheme(themeName.empty() ? "hicolor" : themeName);
+    const auto path = iconTheme.findIconPath(iconName, 48, 1, {".png"});
+    return path.empty() ? std::string{} : path.string();
+}
+
 PanelView KeylumeUI::buildView(fcitx::InputContext *inputContext) const {
     PanelView view;
     const auto &inputPanel = inputContext->inputPanel();
     if (inputPanel.empty()) {
         if (!inputPanel.overlayMessage().empty()) {
-            view.overlay = instance_
+            auto overlay = instance_
                                ->outputFilter(inputContext,
                                               inputPanel.overlayMessage())
                                .toString();
+            view.overlayIcon = inputMethodIconPath(instance_);
+            if (view.overlayIcon.empty()) {
+                view.overlay = std::move(overlay);
+            }
         }
         return view;
     }

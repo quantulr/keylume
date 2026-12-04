@@ -227,6 +227,10 @@ WheelForPaging=true
 `bocchi` 使用不透明渐变和双层描边；面板不做背景模糊。`AccentColor`
 可覆盖三种主题的强调色。aux 不显示，预编辑交给 compositor 内联渲染。
 
+输入法切换时 fcitx5 下发的 overlay 提示改为显示当前输入法的图标；图标
+单独绘制，不套用候选窗的皮肤或背景。找不到图标（`Icon=` 缺失或没有可用
+的 PNG）时回退显示文字。
+
 `Theme=auto`（外观跟随系统）通过 `org.freedesktop.portal.Settings` 读取
 `org.freedesktop.appearance color-scheme`；读取失败时回退深色。同时监听 portal
 的 `SettingChanged` 信号，系统切换外观后立即生效，无需重启。

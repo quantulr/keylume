@@ -40,13 +40,15 @@ struct PanelView {
     std::string auxUp;
     std::string auxDown;
     std::string overlay;
+    // 输入法切换提示使用图标时，overlay 文本留空，此字段为图标文件路径。
+    std::string overlayIcon;
     std::vector<CandidateView> candidates;
     // 只有 Vertical / Horizontal 时覆盖配置里的默认 Orientation。
     LayoutHint layoutHint = LayoutHint::NotSet;
 
     bool empty() const {
         return preedit.empty() && auxUp.empty() && auxDown.empty() &&
-               overlay.empty() && candidates.empty();
+               overlay.empty() && overlayIcon.empty() && candidates.empty();
     }
 };
 

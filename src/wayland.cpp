@@ -138,6 +138,18 @@ const PanelMetrics &panelMetrics(Skin skin) {
     return kMacMetrics;
 }
 
+int overlayIconSize(const PanelMetrics &metrics) {
+    return std::clamp(metrics.barMinHeight - metrics.overlayPadY * 2, 20, 32);
+}
+
+// 只有输入法图标、没有候选或文字时，浮层不套用主题皮肤。
+constexpr int kOverlayIconMargin = 4;
+
+bool isBareOverlayIcon(const PanelView &view) {
+    return !view.overlayIcon.empty() && view.overlay.empty() &&
+           view.candidates.empty();
+}
+
 struct TextSize {
     int w = 0;
     int h = 0;
@@ -230,6 +242,44 @@ void drawText(cairo_t *cr, const std::string &font, const std::string &text,
     pango_font_description_free(desc);
 }
 
+// 以中心点为基准等比绘制图标。图标缺失或解码失败时返回 false，调用方
+// 回退到文字 overlay。
+bool drawImageIcon(cairo_t *cr, const std::string &path, double centerX,
+                   double centerY, double maxSize) {
+    if (path.empty() || maxSize <= 0) {
+        return false;
+    }
+    cairo_surface_t *icon = cairo_image_surface_create_from_png(path.c_str());
+    if (!icon) {
+        return false;
+    }
+    if (cairo_surface_status(icon) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(icon);
+        return false;
+    }
+    const int width = cairo_image_surface_get_width(icon);
+    const int height = cairo_image_surface_get_height(icon);
+    if (width <= 0 || height <= 0) {
+        cairo_surface_destroy(icon);
+        return false;
+    }
+    const double scale =
+        std::min(maxSize / width, maxSize / height);
+    const double drawWidth = width * scale;
+    const double drawHeight = height * scale;
+
+    cairo_save(cr);
+    cairo_translate(cr, centerX - drawWidth / 2.0,
+                    centerY - drawHeight / 2.0);
+    cairo_scale(cr, scale, scale);
+    cairo_set_source_surface(cr, icon, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BEST);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    cairo_surface_destroy(icon);
+    return true;
+}
+
 struct PanelLayout {
     int width = 0;
     int height = 0;
@@ -271,6 +321,20 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
                                const Theme &theme,
                                int maxSurfaceWidth = kMaxPanelWidth) {
     const int widthCap = std::max(1, maxSurfaceWidth);
+    if (isBareOverlayIcon(view)) {
+        const int iconSize = overlayIconSize(panelMetrics(theme.skin));
+        PanelLayout layout;
+        layout.width = iconSize + kOverlayIconMargin * 2;
+        layout.height = iconSize + kOverlayIconMargin * 2;
+        layout.overlayY = kOverlayIconMargin;
+        layout.overlayH = iconSize;
+        layout.overlayWidth = iconSize;
+        layout.panelX = kOverlayIconMargin;
+        layout.panelY = kOverlayIconMargin;
+        layout.panelW = iconSize;
+        layout.panelH = iconSize;
+        return layout;
+    }
     if (theme.skin == Skin::Bocchi) {
         return computeBocchiPanelLayout(cr, view, theme, widthCap);
     }
@@ -284,13 +348,22 @@ PanelLayout computePanelLayout(cairo_t *cr, const PanelView &view,
     int contentWidth = 0;
     int y = 0;
 
-    if (!view.overlay.empty()) {
-        auto overlay = measureText(cr, theme.font, view.overlay);
+    if (!view.overlay.empty() || !view.overlayIcon.empty()) {
+        int overlayContentWidth = 0;
+        int overlayContentHeight = 0;
+        if (!view.overlayIcon.empty()) {
+            overlayContentWidth = overlayIconSize(m);
+            overlayContentHeight = overlayContentWidth;
+        } else {
+            auto overlay = measureText(cr, theme.font, view.overlay);
+            overlayContentWidth = overlay.w;
+            overlayContentHeight = overlay.h;
+        }
         layout.overlayY = 0;
-        layout.overlayH =
-            std::max(m.barMinHeight, overlay.h + m.overlayPadY * 2);
-        layout.overlayWidth =
-            std::min(widthCap, overlay.w + m.overlayPadX * 2);
+        layout.overlayH = std::max(m.barMinHeight,
+                                   overlayContentHeight + m.overlayPadY * 2);
+        layout.overlayWidth = std::min(
+            widthCap, overlayContentWidth + m.overlayPadX * 2);
         contentWidth = std::max(contentWidth, layout.overlayWidth);
         y = layout.overlayH + m.rowGap;
     }
@@ -551,11 +624,20 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
     int overlayHeight = 0;
     int overlayWidth = 0;
     int y = 0;
-    if (!view.overlay.empty()) {
-        auto overlay = measureText(cr, theme.font, view.overlay);
+    if (!view.overlay.empty() || !view.overlayIcon.empty()) {
+        int overlayContentWidth = 0;
+        int overlayContentHeight = 0;
+        if (!view.overlayIcon.empty()) {
+            overlayContentWidth = overlayIconSize(m);
+            overlayContentHeight = overlayContentWidth;
+        } else {
+            auto overlay = measureText(cr, theme.font, view.overlay);
+            overlayContentWidth = overlay.w;
+            overlayContentHeight = overlay.h;
+        }
         overlayHeight =
-            std::max(m.barMinHeight, overlay.h + m.overlayPadY * 2);
-        overlayWidth = overlay.w + m.overlayPadX * 2;
+            std::max(m.barMinHeight, overlayContentHeight + m.overlayPadY * 2);
+        overlayWidth = overlayContentWidth + m.overlayPadX * 2;
         layout.overlayY = 0;
         layout.overlayH = overlayHeight;
         y = overlayHeight;
@@ -590,7 +672,7 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
     int contentHeight = 0;
     if (!view.candidates.empty()) {
         contentHeight = layout.candY + layout.candH;
-    } else if (!view.overlay.empty()) {
+    } else if (!view.overlay.empty() || !view.overlayIcon.empty()) {
         contentHeight = overlayHeight;
     }
     if (contentWidth <= 0 || contentHeight <= 0) {
@@ -607,7 +689,7 @@ PanelLayout computeBocchiPanelLayout(cairo_t *cr, const PanelView &view,
     layout.height = contentHeight + insets.top + insets.bottom;
     layout.candBarWidth = contentWidth;
     layout.overlayWidth = contentWidth;
-    if (!view.overlay.empty()) {
+    if (!view.overlay.empty() || !view.overlayIcon.empty()) {
         layout.overlayY = insets.top;
     }
 
@@ -656,11 +738,20 @@ void drawRoundedPanel(cairo_t *cr, double x, double y, double w, double h,
 
 void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
                 const PanelLayout &layout) {
+    const auto &m = panelMetrics(theme.skin);
+    if (isBareOverlayIcon(view)) {
+        cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+        cairo_set_source_rgba(cr, 0, 0, 0, 0);
+        cairo_paint(cr);
+        cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+        drawImageIcon(cr, view.overlayIcon, layout.width / 2.0,
+                      layout.height / 2.0, overlayIconSize(m));
+        return;
+    }
     if (theme.skin == Skin::Bocchi) {
         paintBocchiPanel(cr, view, theme, layout);
         return;
     }
-    const auto &m = panelMetrics(theme.skin);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
     cairo_paint(cr);
@@ -672,10 +763,18 @@ void paintPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
             layout.overlayH - 1.0,
             std::min<double>(theme.cornerRadius, layout.overlayH / 2.0),
             theme);
-        auto size = measureText(cr, theme.font, view.overlay);
-        drawText(cr, theme.font, view.overlay, m.overlayPadX,
-                 layout.overlayY + (layout.overlayH - size.h) / 2.0, theme.fg,
-                 layout.overlayWidth - m.overlayPadX * 2, true);
+        const bool drewIcon =
+            !view.overlayIcon.empty() &&
+            drawImageIcon(cr, view.overlayIcon,
+                          layout.overlayWidth / 2.0,
+                          layout.overlayY + layout.overlayH / 2.0,
+                          overlayIconSize(m));
+        if (!drewIcon) {
+            auto size = measureText(cr, theme.font, view.overlay);
+            drawText(cr, theme.font, view.overlay, m.overlayPadX,
+                     layout.overlayY + (layout.overlayH - size.h) / 2.0,
+                     theme.fg, layout.overlayWidth - m.overlayPadX * 2, true);
+        }
     }
 
     if (layout.candY < 0) {
@@ -805,10 +904,19 @@ void paintBocchiPanel(cairo_t *cr, const PanelView &view, const Theme &theme,
     cairo_clip(cr);
 
     if (layout.overlayY >= 0) {
-        auto size = measureText(cr, theme.font, view.overlay);
-        drawText(cr, theme.font, view.overlay, px + m.overlayPadX,
-                 layout.overlayY + (layout.overlayH - size.h) / 2.0, theme.fg,
-                 static_cast<int>(pw) - m.overlayPadX * 2, true);
+        const bool drewIcon =
+            !view.overlayIcon.empty() &&
+            drawImageIcon(cr, view.overlayIcon,
+                          layout.panelX + layout.overlayWidth / 2.0,
+                          layout.overlayY + layout.overlayH / 2.0,
+                          overlayIconSize(m));
+        if (!drewIcon) {
+            auto size = measureText(cr, theme.font, view.overlay);
+            drawText(cr, theme.font, view.overlay, px + m.overlayPadX,
+                     layout.overlayY + (layout.overlayH - size.h) / 2.0,
+                     theme.fg, static_cast<int>(pw) - m.overlayPadX * 2,
+                     true);
+        }
     }
 
     for (size_t i = 0;
